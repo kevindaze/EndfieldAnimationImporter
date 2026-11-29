@@ -234,10 +234,11 @@ inline bool TriangleOverlapsBox(const std::array<Vector3,3>& triangle,Vector3 ha
 // Surface intersection handles first contact. Parity handles a box fully
 // enclosed by the closed mesh after entry.
 inline bool LipBoxContact(const std::vector<Vector3>& points,const std::vector<size_t>& indices,
-                          Vector3 half,std::vector<float>& rayHits){
+                          Vector3 half,std::vector<float>& rayHits,float centerZ=0){
  rayHits.clear();
  for(size_t i=0;i+2<indices.size();i+=3){
-  const std::array<Vector3,3> triangle{points[indices[i]],points[indices[i+1]],points[indices[i+2]]};
+  auto triangle=std::array{points[indices[i]],points[indices[i+1]],points[indices[i+2]]};
+  for(auto& corner:triangle)corner.z-=centerZ;
   if(TriangleOverlapsBox(triangle,half))return true;
   const auto a=triangle[0],u=Subtract(triangle[1],a),v=Subtract(triangle[2],a);
   const auto det=u.x*v.y-u.y*v.x;
@@ -259,6 +260,23 @@ inline bool LipBoxContact(const std::vector<Vector3>& points,const std::vector<s
   previous=z;
  }
  return front%2!=0&&back%2!=0;
+}
+
+inline bool LipInsertionContact(const std::vector<Vector3>& points,const std::vector<size_t>& indices,
+                                const Probe& probe,Vector3 half,std::vector<float>& rayHits){
+ // The outward axis is positive. Check a separate slab just inside the lips.
+ return probe.base.z>=-.0015f&&probe.base.z-probe.tip.z>.002f&&
+        LipBoxContact(points,indices,half,rayHits,-.0035f);
+}
+
+inline bool RetainLipContact(const std::vector<Vector3>& points,const std::vector<size_t>& indices,
+                             const Entrance& entrance,Vector3 half,bool entered,std::vector<float>& rayHits){
+ if(entered){
+  // Keep the original outer edge and check farther inside the mouth.
+  const Vector3 aperture{std::max(entrance.width,half.x+.002f),half.y+.004f,half.z+.0045f};
+  return LipBoxContact(points,indices,aperture,rayHits,-.0015f);
+ }
+ return LipBoxContact(points,indices,Add(half,{.002f,.002f,.003f}),rayHits);
 }
 
 // Measure across the shaft at the mouth position. An oblique lip plane can
@@ -310,21 +328,27 @@ inline float ShaftThickness(const std::vector<Vector3>& points,const std::vector
 
 inline float OpeningForThickness(float thickness){
  if(!std::isfinite(thickness)||thickness<=0)return 0;
- return .036f*(1-std::exp(-thickness/.04f));
+ constexpr float knee=.018f;
+ if(thickness<=knee)return thickness;
+ return knee+knee*(1-std::exp(-(thickness-knee)/knee));
 }
 
 struct LipOpening {
  bool touching=false;
  float opening=0,requested=0,missingTime=0;
 
- void Step(bool contact,bool retainedOverlap,float sample,float dt){
+ bool HasEntered()const{return requested>0;}
+
+ void Step(bool contact,bool retainedOverlap,bool inserted,float sample,float dt){
   const float elapsed=std::isfinite(dt)&&dt>0?std::min(dt,.05f):0.f;
   if(contact||(touching&&retainedOverlap)){
    missingTime=0;
    if(contact){
-    if(!touching)requested=OpeningForThickness(.006f);
     touching=true;
-    if(sample>0&&std::isfinite(sample))requested=sample;
+    if(inserted||HasEntered()){
+     if(sample>0&&std::isfinite(sample))requested=sample;
+     else if(!HasEntered())requested=OpeningForThickness(.006f);
+    }
    }
   }else if(touching){
    missingTime+=elapsed;

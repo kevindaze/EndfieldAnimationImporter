@@ -80,6 +80,24 @@ int main(){
  check(!MouthContact::LipBoxContact(surface,triangles,lipBox,hits),"a tip 3 mm in front of the aperture cannot open the lips");
  for(auto& v:surface)v.z-=.002f;
  check(MouthContact::LipBoxContact(surface,triangles,lipBox,hits),"the tip surface starts contact at the lip box");
+ const MouthContact::Probe lipsOnly{{0,0,.041f},{0,0,.001f}};
+ check(!MouthContact::LipInsertionContact(surface,triangles,lipsOnly,lipBox,hits),
+       "touching the outside of the lips does not open the mouth");
+ for(auto& v:surface)v.z-=.004f;
+ check(MouthContact::LipInsertionContact(surface,triangles,{{0,0,.037f},{0,0,-.003f}},lipBox,hits)&&
+       !MouthContact::LipInsertionContact(surface,triangles,{{0,0,-.003f},{0,0,.037f}},lipBox,hits),
+       "only entry from the front into the inner lip slab opens the mouth");
+ auto innerSurface=surface;
+ for(auto& v:innerSurface)v.z=std::lerp(-.007f,-.0055f,(v.z+.003f)/.04f);
+ check(!MouthContact::LipBoxContact(innerSurface,triangles,lipBox,hits)&&
+       !MouthContact::RetainLipContact(innerSurface,triangles,mouth,lipBox,false,hits)&&
+       MouthContact::RetainLipContact(innerSurface,triangles,mouth,lipBox,true,hits),
+       "past entry, a tight-plane miss with actual inner overlap retains the opening");
+ for(auto& v:innerSurface)v.z-=.010f;
+ check(!MouthContact::RetainLipContact(innerSurface,triangles,mouth,lipBox,true,hits),
+       "the retention volume does not keep a fully separated mesh in contact");
+ check(MouthContact::OpeningForThickness(.010f)==.010f&&MouthContact::OpeningForThickness(.10f)<.036f,
+       "smaller sections use their actual thickness and larger ones approach a safe limit");
  for(auto& v:surface)v.z-=.10f;
  check(!MouthContact::LipBoxContact(surface,triangles,lipBox,hits),"a mesh entirely behind the lip box clears contact");
  Vector3 delta{};
@@ -158,21 +176,29 @@ int main(){
        MouthContact::RootRotationWeight(.23f,ryuSpan)==1&&MouthContact::RootRotationWeight(.23f)<1,
        "Ryu fixes the first 5 mm and reaches rigid rotation closer to the root");
  MouthContact::LipOpening lipOpening;
- lipOpening.Step(false,true,.02f,.016f);
+ lipOpening.Step(false,true,true,.02f,.016f);
  check(!lipOpening.touching&&lipOpening.opening==0,"an expanded exit volume cannot open the mouth");
- for(int i=0;i<15;++i)lipOpening.Step(true,false,.020f,.016f);
- check(lipOpening.touching&&lipOpening.opening>.018f,"actual contact opens the mouth");
- lipOpening.Step(true,false,0,.016f);
- lipOpening.Step(false,false,0,.016f);
- check(lipOpening.touching&&lipOpening.requested==.020f&&lipOpening.opening>.018f,
+ for(int i=0;i<15;++i)lipOpening.Step(true,false,false,.020f,.016f);
+ check(lipOpening.touching&&lipOpening.opening==0,"surface contact alone can play audio but keeps the mouth closed");
+ for(int i=0;i<15;++i)lipOpening.Step(true,false,true,.020f,.016f);
+ check(lipOpening.touching&&lipOpening.opening>.018f,"actual entry opens the mouth");
+ for(int i=0;i<20;++i)lipOpening.Step(true,false,false,.027f,.016f);
+ check(lipOpening.HasEntered()&&lipOpening.requested==.027f&&lipOpening.opening>.026f,
+       "an oblique shaft still in the lip box can change the opening after entry");
+ lipOpening.Step(true,false,false,0,.016f);
+ lipOpening.Step(false,false,false,0,.016f);
+ check(lipOpening.touching&&lipOpening.requested==.027f&&lipOpening.opening>.026f,
        "missing measurements and short collision dropouts preserve the opening");
- for(int i=0;i<12;++i)lipOpening.Step(false,true,0,.016f);
- check(lipOpening.touching&&lipOpening.requested==.020f,"nearby geometry retains established contact");
- for(int i=0;i<9;++i)lipOpening.Step(false,false,0,.016f);
- check(!lipOpening.touching&&lipOpening.opening>0&&lipOpening.opening<.020f,
+ for(int i=0;i<12;++i)lipOpening.Step(false,true,false,0,.016f);
+ check(lipOpening.touching&&lipOpening.requested==.027f,"nearby geometry retains established contact");
+ for(int i=0;i<9;++i)lipOpening.Step(false,false,false,0,.016f);
+ check(!lipOpening.touching&&!lipOpening.HasEntered()&&lipOpening.opening>0&&lipOpening.opening<.027f,
        "confirmed separation starts a smooth release");
- for(int i=0;i<25;++i)lipOpening.Step(false,false,0,.016f);
+ for(int i=0;i<25;++i)lipOpening.Step(false,false,false,0,.016f);
  check(lipOpening.opening<.002f,"after separation the mouth returns to its animation");
+ lipOpening.Step(true,false,false,.027f,.016f);
+ check(!lipOpening.HasEntered()&&lipOpening.requested==0,
+       "a new sideways contact cannot acquire the previous entry");
  check(MouthContact::AttachmentMarkerMs==5000&&
        MouthContact::AttachmentMarkerVisible(5999,6000)&&!MouthContact::AttachmentMarkerVisible(6000,6000),
        "attachment point expires five seconds after its last movement");

@@ -911,7 +911,7 @@ void PumpMouth(float dt){
  const bool published=publish();
  if(published)probe.tip=bufferWorld(RotateAround(pivot,rotation,tip));
  float target=0,thickness=0;
- bool touching=false,retainedOverlap=false;
+ bool touching=false,retainedOverlap=false,inserted=false;
  if(lipReference){
   const auto& bytes=published?mouthContact.followBytes:mouthContact.sourceBytes;
   auto zero=Subtract(origin,entrance.center);
@@ -930,14 +930,18 @@ void PumpMouth(float dt){
   const Vector3 half{entrance.width*.72f,entrance.height,.0015f};
   touching=LipBoxContact(mouthContact.lipFrameVertices,mouthContact.triangles,half,mouthContact.contactRayHits);
   if(touching){
-   thickness=ShaftThickness(mouthContact.lipFrameVertices,mouthContact.triangles,contactProbe,mouthContact.sectionHits);
-   target=OpeningForThickness(thickness);
+   const bool alreadyEntered=mouthContact.lips.HasEntered();
+   inserted=!alreadyEntered&&LipInsertionContact(mouthContact.lipFrameVertices,mouthContact.triangles,contactProbe,half,mouthContact.contactRayHits);
+   if(inserted||alreadyEntered){
+    thickness=ShaftThickness(mouthContact.lipFrameVertices,mouthContact.triangles,contactProbe,mouthContact.sectionHits);
+    target=OpeningForThickness(thickness);
+   }
   }else if(mouthContact.lips.touching){
-   const auto retainedHalf=Add(half,{.002f,.002f,.003f});
-   retainedOverlap=LipBoxContact(mouthContact.lipFrameVertices,mouthContact.triangles,retainedHalf,mouthContact.contactRayHits);
+   retainedOverlap=RetainLipContact(mouthContact.lipFrameVertices,mouthContact.triangles,entrance,half,
+                                    mouthContact.lips.HasEntered(),mouthContact.contactRayHits);
   }
  }
- mouthContact.lips.Step(touching,retainedOverlap,target,dt);
+ mouthContact.lips.Step(touching,retainedOverlap,inserted,target,dt);
  UpdateMouthAudio(audioPlaying&&rendererReady&&mouthContact.lips.touching);
  auto now=GetTickCount64();
  if(!rendererReady)mouthContact.status="DIH 追蹤需要本版內建 EFMI";
@@ -953,7 +957,9 @@ void PumpMouth(float dt){
       " gate="+FollowGateName(gate)+" base_front_cm="+std::to_string(Dot(Subtract(probe.base,entrance.center),entrance.outward)*100)+
       " tip_front_cm="+std::to_string(Dot(Subtract(probe.tip,entrance.center),entrance.outward)*100)+
       " lip_reference="+std::to_string(lipReference)+" open_gap_cm="+std::to_string(entrance.gap*100)+
-      " lip_collision="+std::to_string(touching)+" section_mm="+std::to_string(thickness*1000)+
+      " lip_collision="+std::to_string(touching)+" lip_inserted="+std::to_string(inserted)+
+      " lip_held="+std::to_string(mouthContact.lips.HasEntered())+" lip_retained="+std::to_string(retainedOverlap)+
+      " section_mm="+std::to_string(thickness*1000)+
       " requested_gap_mm="+std::to_string(mouthContact.lips.requested*1000)+" submitted="+std::to_string(published)+
       " face_writes="+std::to_string(mouthContact.faceWrites)+
       " gpu_updates="+std::to_string(mouthContact.renderCount?mouthContact.renderCount():0));

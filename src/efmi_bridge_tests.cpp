@@ -11,6 +11,25 @@ int main(int argc,char** argv){using namespace EfmiBridge;int fail=0;auto check=
  auto output=OutputPath(scan);check(std::filesystem::equivalent(output.parent_path(),folder),"output confined to selected mod");auto aliasScan=Discover(folder/".");check(std::filesystem::equivalent(OutputPath(aliasScan).parent_path(),folder),"normalized selected folder preserves output location");{std::ofstream out(output);out<<"foreign file";}bool refused=false;try{Owned(output);}catch(...){refused=true;}check(refused,"unowned file is not overwritten");std::filesystem::remove(output);c.value=2;refused=false;try{Generate(scan);}catch(...){refused=true;}check(refused,"range validation");c.value=.5;c.binding="$bad\n[Present]";refused=false;try{Generate(scan);}catch(...){refused=true;}check(refused,"INI injection rejected");
  auto component=Parse(file,"[CommandList_Draw_Component9]\nib = ref ResourceIB\nvb0 = ref ResourceVB\n; Draw Component 9 base\ndrawindexedinstanced = 6, INSTANCE_COUNT, 0, 0, FIRST_INSTANCE\nif $shoes == 1\n; Draw Component 9 shoes\ndrawindexedinstanced = 3, INSTANCE_COUNT, 6, 0, FIRST_INSTANCE\nendif\n",temp);
  check(component.meshes.size()==2,"Draw Component named submeshes detected");check(component.meshes[1].name=="Component 9 / shoes"&&component.meshes[1].condition=="$shoes == 1","component name and condition preserved");check(component.meshes[1].resource=="ResourceVB"&&component.meshes[1].indexResource=="ResourceIB"&&component.meshes[1].start==6&&component.meshes[1].count==3,"ref resources and instanced draw range decoded");
+ auto namedDraw=Parse(file,R"ini([CommandList_Draw_Component10]
+ib = ref Resource_Component10_IB
+if $lod_level == 0
+    vb0 = ref Resource_Component10_VB0
+endif
+; Draw object "Component 10 Example Mat00":
+; Unrelated comment between the name and the draw
+drawindexed = 12, 3, 0
+; Draw object "Component 10 Example Mat01":
+drawindexed = 6, 15, 0
+)ini",temp);
+ check(namedDraw.controls.empty()&&namedDraw.meshes.size()==2,"EFMI 1.5 object comments identify independent meshes without clothing parameters");
+ if(namedDraw.meshes.size()==2){
+  const auto& mesh=namedDraw.meshes.front();
+  check(mesh.name=="Component 10 Example Mat00"&&mesh.resource=="Resource_Component10_VB0"&&
+        mesh.indexResource=="Resource_Component10_IB"&&mesh.count==12&&mesh.start==3,
+        "EFMI 1.5 object draw retains its buffer bindings and index range");
+  check(namedDraw.meshes.back().start==15,"next object retains its own range");
+ }
  auto runtime=temp/"runtime"/"efmi",bundled=temp/"mod"/"Example";
  std::filesystem::create_directories(runtime);
  std::filesystem::create_directories(bundled);

@@ -1,0 +1,60 @@
+{
+    "Component10_IB": {
+        "semantics": [
+            {
+                "name": "INDEX",
+                "index": 0,
+                "format": "R16_UINT",
+                "stride": 6
+            }
+        ]
+    },
+    "Component10_VB0": {
+        "semantics": [
+            {
+                "name": "POSITION",
+                "index": 0,
+                "format": "R32G32B32_FLOAT",
+                "stride": 12
+            },
+            {
+                "name": "ENCODEDDATA",
+                "index": 0,
+                "format": "R32_UINT",
+                "stride": 4
+            }
+        ]
+    },
+    "Component10_VB1": {
+        "semantics": [
+            {
+                "name": "TEXCOORD",
+                "index": 0,
+                "format": "R32G32_FLOAT",
+                "stride": 8
+            },
+            {
+                "name": "COLOR",
+                "index": 0,
+                "format": "R8G8B8A8_SNORM",
+                "stride": 4
+            }
+        ]
+    },
+    "Component10_VB2": {
+        "semantics": [
+            {
+                "name": "BLENDWEIGHTS",
+                "index": 0,
+                "format": "R16G16B16A16_UNORM",
+                "stride": 8
+            },
+            {
+                "name": "BLENDINDICES",
+                "index": 0,
+                "format": "R16G16B16A16_UINT",
+                "stride": 8
+            }
+        ]
+    }
+}

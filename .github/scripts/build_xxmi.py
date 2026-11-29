@@ -16,16 +16,16 @@ def main():
     args = parser.parse_args()
     build = args.build_dir.resolve()
     build.mkdir(parents=True, exist_ok=False)
-    with tarfile.open(ROOT / 'third_party/appearance-sources/XXMI-Libs-Package-1.2.2.tar.gz') as archive:
+    with tarfile.open(ROOT / 'third_party/appearance-sources/XXMI-Libs-Package-1.3.3.tar.gz') as archive:
         archive.extractall(build, filter='data')
     source, = build.iterdir()
     subprocess.run([sys.executable, ROOT / 'third_party/efmi/patch_live_buffers.py', source], check=True)
     # The upstream version generator expects a git checkout. This source comes
     # from the pinned upstream tarball, so write its equivalent version header.
     (source / 'version.generated.h').write_text(
-        '#define VERSION_MAJOR 1\n#define VERSION_MINOR 2\n'
-        '#define VERSION_REVISION 2\n#define VERSION_BUILD 0\n'
-        '#define VER_COMPANYNAME_STR "EndfieldAnimationImporter (XXMI a7847ea)"\n'
+        '#define VERSION_MAJOR 1\n#define VERSION_MINOR 3\n'
+        '#define VERSION_REVISION 3\n#define VERSION_BUILD 0\n'
+        '#define VER_COMPANYNAME_STR "EndfieldAnimationImporter (XXMI 8bd31f7)"\n'
         '#define VER_COMMENTS_STR "https://github.com/SpectrumQT/XXMI-Libs-Package"\n',
         encoding='ascii')
     project = source / 'DirectX11/DirectX11.vcxproj'

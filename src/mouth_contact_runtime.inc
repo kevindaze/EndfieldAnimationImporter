@@ -2,7 +2,7 @@ struct MouthRuntime {
  MouthContact::Attachment target=MouthContact::Attachment::Off;
  bool wrote=false,rebind=false;
  bool loopRequested=false,loopPlaying=false,rootTouching=false;
- std::string status="吸附未啟用",meshName;
+ std::string status="吸附未啟用",meshName,rootMeshName;
  std::filesystem::path meshIni;
  MouthContact::Probe geometry{};
  std::filesystem::path bufferFile;
@@ -50,7 +50,7 @@ struct MouthRuntime {
  ReferenceMatrix inverseBind{};
  PoseMath::Vector3 mouthOffset{},mouthRight{},mouthUp{},mouthOut{};
  uint64_t sourceLease=0,targetLease=0,attemptedTarget=0;
- float opening=0;
+ MouthContact::LipOpening lips;
  PoseMath::Quaternion base{},written{};
 } mouthContact;
 
@@ -74,7 +74,7 @@ void RequestAttachmentMarker(MouthContact::Attachment target){
 }
 
 void MarkAttachmentWorld(MouthContact::Attachment target,PoseMath::Vector3 point){
- if(attachmentMarker.target==target&&MouthContact::AttachmentMarkerVisible(GetTickCount64(),attachmentMarker.expires))
+ if(attachmentMarker.target==target&&MouthContact::AttachmentMarkerVisible(GetTickCount64(),attachmentMarker.expires)&&EditsPlayingAttachment())
   attachmentMarker.world=point;
 }
 
@@ -126,19 +126,19 @@ void UpdateMouthAudio(bool touching){
  }
 }
 
-Presets::Json AttachmentOffsetsJson(){
+Presets::Json AttachmentOffsetsJson(const MouthContact::AttachmentOffsets& offsets){
  auto data=Presets::Json::object();
  for(size_t i=0;i<MouthContact::AttachmentCount;++i)
-  data[std::string(MouthContact::AttachmentKeys[i+1])]=mouthContact.attachmentOffsets[i];
+  data[std::string(MouthContact::AttachmentKeys[i+1])]=offsets[i];
  return data;
 }
 
 Presets::Json AttachmentState(){
  using enum MouthContact::Attachment;
- return {{"enabled",mouthContact.target==Mouth},{"target",MouthContact::AttachmentKey(mouthContact.target)},
-         {"status",mouthContact.status},{"attachment_offsets_cm",AttachmentOffsetsJson()},
-         {"pelvic_offset_cm",mouthContact.attachmentOffsets[1][2]},
-         {"pelvic_audio_volume",mouthContact.impactVolume}};
+ const auto settings=AttachmentSettings(workflow.draft);
+ return {{"enabled",settings.target==Mouth},{"target",MouthContact::AttachmentKey(settings.target)},
+         {"status",AttachmentStatus()},{"attachment_offsets_cm",AttachmentOffsetsJson(settings.offsets)},
+         {"pelvic_offset_cm",settings.offsets[1][2]},{"pelvic_audio_volume",settings.volume}};
 }
 
 void RemoveMouthLayer(){
@@ -254,14 +254,75 @@ void ClearMouthBinding(){
  mouthContact.targetPelvis=nullptr;
  mouthContact.pins.reset();
  mouthContact.pelvis=mouthContact.jaw=nullptr;
- mouthContact.opening=0;
+ mouthContact.lips={};
  mouthContact.sourceLease=mouthContact.targetLease=0;
+}
+
+struct AttachmentMesh {
+ const EfmiBridge::Mod* mod=nullptr;
+ const EfmiBridge::Mesh* mesh=nullptr;
+ bool ryu=false,merged=false,ambiguous=false;
+ const EfmiBridge::Mesh* root=nullptr;
+};
+
+constexpr size_t RyuMat06Start=58146,RyuMat06Count=16272,RyuMat07Count=35874;
+
+bool IsRyuDrawRange(const EfmiBridge::Mesh& mesh,size_t start,size_t count){
+ return mesh.resource=="Resource_Component10_VB0"&&mesh.indexResource=="Resource_Component10_IB"&&
+        mesh.start==start&&mesh.count==count&&mesh.base==0;
+}
+
+AttachmentMesh FindAttachmentMesh(const EfmiBridge::Scan& scan){
+ AttachmentMesh result;
+ for(const auto& mod:scan.mods)for(const auto& mesh:mod.meshes){
+  const auto name=EfmiBridge::Lower(EfmiBridge::MeshLabel(mesh.name));
+  const bool merged=name=="component 10 ryu mat06_07";
+  const bool ryu=merged||name=="component 10 ryu mat06";
+  if(!ryu&&name!="component 9 / dih"&&name!="component 9 / weap")continue;
+  if(result.mesh)return {.ambiguous=true};
+  result={&mod,&mesh,ryu,merged,false};
+ }
+ if(result.ryu&&!result.merged&&IsRyuDrawRange(*result.mesh,RyuMat06Start,RyuMat06Count)){
+  for(const auto& mesh:result.mod->meshes)
+   if(EfmiBridge::Lower(EfmiBridge::MeshLabel(mesh.name))=="component 10 ryu mat07"&&
+      IsRyuDrawRange(mesh,RyuMat06Start+RyuMat06Count,RyuMat07Count)){
+    result.root=&mesh;
+    break;
+   }
+ }
+ return result;
+}
+
+std::vector<size_t> AttachmentDrawIndices(const AttachmentMesh& source,size_t vertexCount){
+ auto range=*source.mesh;
+ if(!source.merged&&!source.root)return ExternalMesh::DrawIndices(*source.mod,range,vertexCount);
+ if(vertexCount!=23962||(source.merged&&!IsRyuDrawRange(range,RyuMat06Start,RyuMat06Count+RyuMat07Count)))
+  throw std::runtime_error("Unknown Ryu Mat06/Mat07 index layout");
+ // Mat06 is the distal material. Mat07 contains the base and continues to the tip.
+ range.count=RyuMat06Count;
+ auto draw=ExternalMesh::DrawIndices(*source.mod,range,vertexCount);
+ range.start+=RyuMat06Count;
+ range.count=RyuMat07Count;
+ auto root=ExternalMesh::DrawIndices(*source.mod,range,vertexCount);
+ const std::set<size_t> distalVertices(draw.begin(),draw.end()),rootVertices(root.begin(),root.end());
+ if(distalVertices.size()!=2974||rootVertices.size()!=6854||
+    std::any_of(distalVertices.begin(),distalVertices.end(),[&](size_t i){return rootVertices.contains(i);}))
+  throw std::runtime_error("Ryu Mat06/Mat07 no longer matches the verified geometry");
+ draw.insert(draw.end(),root.begin(),root.end());
+ return draw;
+}
+
+void ResetAttachmentPlayback(){
+ RemoveMouthLayer();
+ ClearMouthBinding();
+ mouthContact.attemptedTarget=0;
 }
 
 void PrepareMouthGeometry(){
  mouthContact.rebind=true;
  mouthContact.meshIni.clear();
  mouthContact.meshName.clear();
+ mouthContact.rootMeshName.clear();
  mouthContact.bufferFile.clear();
  mouthContact.vertices.clear();
  mouthContact.rotationWeights.clear();
@@ -271,15 +332,11 @@ void PrepareMouthGeometry(){
  mouthContact.followBytes.clear();
  mouthContact.baselineSidecar=false;
  mouthContact.nextBaselineCheck=0;
- const EfmiBridge::Mod* selected=nullptr;
- const EfmiBridge::Mesh* target=nullptr;
- for(auto& mod:efmiScan.mods)for(auto& mesh:mod.meshes){
-  auto name=EfmiBridge::Lower(EfmiBridge::MeshLabel(mesh.name));
-  if(name!="component 9 / dih"&&name!="component 9 / weap")continue;
-  if(selected){mouthContact.status="找到多個 DIH 外型，請只保留一個已啟用的外型";return;}
-  selected=&mod;target=&mesh;
- }
- if(!target){mouthContact.status="找不到支援的 DIH 外型";return;}
+ const auto source=FindAttachmentMesh(efmiScan);
+ if(source.ambiguous){mouthContact.status="找到多個 DIH 外型，請只保留一個已啟用的外型";return;}
+ if(!source.mesh){mouthContact.status="找不到支援的 DIH 外型";return;}
+ const auto* selected=source.mod;
+ const auto* target=source.mesh;
  try{
   auto& resource=ExternalMesh::PositionResource(*selected,*target);
   auto bufferFile=ExternalMesh::ResourceFile(*selected,resource);
@@ -287,7 +344,8 @@ void PrepareMouthGeometry(){
   if(bytes.size()>8*1024*1024)throw std::runtime_error("DIH follow buffer exceeds 8 MB");
   if(bytes.size()%resource.stride)throw std::runtime_error("Invalid DIH stride");
   if(target->count>300000)throw std::runtime_error("Mesh exceeds the mouth contact triangle budget");
-  auto draw=ExternalMesh::DrawIndices(*selected,*target,bytes.size()/resource.stride);
+  auto draw=AttachmentDrawIndices(source,bytes.size()/resource.stride);
+  if(draw.empty())throw std::runtime_error("Missing attachment geometry");
   const std::set<size_t> indices(draw.begin(),draw.end());
   std::vector<ExternalMesh::Vec> points;
   for(auto i:indices)points.push_back(ExternalMesh::Vertex(bytes,i*resource.stride));
@@ -303,7 +361,7 @@ void PrepareMouthGeometry(){
   auto base=center((*hi)[1],span*.06f),tip=center((*lo)[1],span*.06f);
   mouthContact.geometry={base,tip};
   for(auto index:indices)mouthContact.vertices.push_back(index*resource.stride);
-  for(const auto& p:points)mouthContact.rotationWeights.push_back(MouthContact::RootRotationWeight(((*hi)[1]-p[1])/span));
+  for(const auto& p:points)mouthContact.rotationWeights.push_back(MouthContact::RootRotationWeight(((*hi)[1]-p[1])/span,source.ryu?span:0.f));
   for(auto index:draw){
    const auto it=std::lower_bound(mouthContact.vertices.begin(),mouthContact.vertices.end(),index*resource.stride);
    mouthContact.triangles.push_back(static_cast<size_t>(it-mouthContact.vertices.begin()));
@@ -314,7 +372,10 @@ void PrepareMouthGeometry(){
   mouthContact.followBytes.resize(mouthContact.sourceBytes.size());
   mouthContact.meshIni=selected->file;
   mouthContact.meshName=target->name;
+  if(source.root)mouthContact.rootMeshName=source.root->name;
   mouthContact.status="等待男管理員播放配對動畫";
+  if(source.ryu)Log("Ryu attachment: vertices="+std::to_string(indices.size())+
+    " length_cm="+std::to_string(MouthContact::Length(MouthContact::Subtract(tip,base))*100.f));
  }catch(const std::exception& e){
   mouthContact.status="無法從 DIH 網格建立接觸範圍";
   Log(std::string("Mouth contact geometry: ")+e.what());
@@ -573,8 +634,9 @@ bool ReadPalmAnchor(const std::array<void*,4>& bones,bool left,const MouthContac
 bool BindAttachmentMarker(const std::string& identity,ULONGLONG now){
  using enum MouthContact::Attachment;
  auto& marker=attachmentMarker;
+ const bool playingRole=pose.pins&&selectedIdentity==identity&&Living(pose.reverse.root);
  if(marker.identity==identity&&marker.pins&&Living(marker.root)&&
-    (!pose.pins||!Living(pose.reverse.root)||pose.reverse.root==marker.root))return true;
+    (!playingRole||pose.reverse.root==marker.root))return true;
  if(marker.identity!=identity)marker.retryAt=0;
  marker.identity=identity;
  marker.pins.reset();marker.root=nullptr;marker.bones={};
@@ -583,7 +645,7 @@ bool BindAttachmentMarker(const std::string& identity,ULONGLONG now){
  Pins scan;
  int matches=0;
  void* root=nullptr;
- if(pose.pins&&Living(pose.reverse.root)){root=pose.reverse.root;matches=1;}
+ if(playingRole){root=pose.reverse.root;matches=1;}
  else EachPartner(scan,[&](void*,void* model,int){
   if(Presets::Identity(ObjectName(model))!=identity)return;
   root=scan.Keep(Call(GoTransform,model));
@@ -621,7 +683,8 @@ bool ReadAttachmentMarkerWorld(ULONGLONG now,PoseMath::Vector3& point){
  const auto target=attachmentMarker.target;
  if(target==Off||!BindAttachmentMarker(workflow.draft.target,now))return false;
  const auto& b=attachmentMarker.bones;
- const auto& offset=mouthContact.attachmentOffsets[static_cast<size_t>(target)-1];
+ const auto settings=AttachmentSettings(workflow.draft);
+ const auto& offset=settings.offsets[static_cast<size_t>(target)-1];
  if(target==LeftHand||target==RightHand)return ReadPalmAnchor({b[0],b[1],b[2],b[3]},target==LeftHand,offset,point);
  Vector3 a{},c{},d{};
  PoseMath::Quaternion body{};
@@ -710,20 +773,27 @@ void PumpMouth(float dt){
   ClearMouthBinding();mouthContact.status="男管理員骨盆姿勢已失效";return;
  }
  const EfmiBridge::Mesh* mesh=nullptr;
+ const EfmiBridge::Mesh* rootMesh=nullptr;
  for(auto& mod:efmiScan.mods)if(mod.file==mouthContact.meshIni)
-  for(auto& candidate:mod.meshes)if(candidate.name==mouthContact.meshName)mesh=&candidate;
- if(!mesh){UpdateMouthAudio(false);mouthContact.rootTouching=false;return;}
+  for(auto& candidate:mod.meshes){
+   if(candidate.name==mouthContact.meshName)mesh=&candidate;
+   if(!mouthContact.rootMeshName.empty()&&candidate.name==mouthContact.rootMeshName)rootMesh=&candidate;
+  }
+ if(!mesh||(!mouthContact.rootMeshName.empty()&&!rootMesh)){
+  UpdateMouthAudio(false);mouthContact.rootTouching=false;return;
+ }
+ if(!rootMesh)rootMesh=mesh;
  const bool audioPlaying=!pose.scrubbing&&((!pose.partnerStopped&&!pose.clipPaused)||
   (pose.controlledClip&&!pose.mainStopped&&!pose.mainPaused));
  auto bufferWorld=[&](Vector3 a){
   return MouthTransformPoint(pelvisWorld,MouthTransformPoint(mouthContact.inverseBind,a));
  };
- auto point=[&](Vector3 a){
-  auto v=ExternalMesh::Transform({a.x,a.y,a.z},mesh->values);
+ auto point=[](Vector3 a,const EfmiBridge::Mesh& part){
+  auto v=ExternalMesh::Transform({a.x,a.y,a.z},part.values);
   return Vector3{v[0],v[1],v[2]};
  };
  auto geometry=mouthContact.geometry;
- auto pivot=point(geometry.base),tip=point(geometry.tip);
+ auto pivot=point(geometry.base,*rootMesh),tip=point(geometry.tip,*mesh);
  Probe probe{bufferWorld(pivot),bufferWorld(tip)};
  RefreshMouthBaseline();
  const bool rendererReady=ConnectMouthRenderer();
@@ -776,6 +846,8 @@ void PumpMouth(float dt){
    mouthContact.followRotation=PoseMath::Nlerp(mouthContact.followRotation,rotation,step);
   }
   const bool published=publish();
+  const auto aimedTip=bufferWorld(RotateAround(pivot,mouthContact.followRotation,tip));
+  const float tipGap=valid?MouthContact::Length(Subtract(anchor,aimedTip)):0.f;
   float rootGap=0;
   if(pelvic&&valid&&rendererReady&&ToLocalDelta(x,y,z,Subtract(audioAnchor,probe.base),relative)){
    const auto audioAim=FollowPelvis({pivot,tip},Add(pivot,relative));
@@ -792,6 +864,8 @@ void PumpMouth(float dt){
   else if(published&&mouthContact.renderCount&&now-mouthContact.submittedAt>500&&
           mouthContact.renderCount()==mouthContact.renderCountAtSubmit)
    mouthContact.status="已送出追蹤資料，等待 EFMI 繪製 DIH";
+  else if(pelvic&&mouthContact.following&&attachmentUsesRyu&&approach.reach>approach.length+.01f)
+   mouthContact.status="定位點超出模型長度，請微調站位或吸附點";
   else if(mouthContact.following)mouthContact.status=pelvic?"DIH 軸線已對準骨盆定位點":"DIH 末端追蹤接觸點";
   else mouthContact.status="等待 DIH 靠近吸附點";
   if(now-mouthContact.lastTrace>1500){
@@ -799,7 +873,7 @@ void PumpMouth(float dt){
    Log("Attachment follow: target="+std::string(AttachmentKey(mouthContact.target))+
        " gate="+FollowGateName(gate)+" distance_cm="+std::to_string(MouthContact::Length(Subtract(anchor,probe.tip))*100)+
        (pelvic?" reach_cm="+std::to_string(approach.reach*100)+" length_cm="+std::to_string(approach.length*100)+
-        " root_gap_cm="+std::to_string(rootGap*100)+" root_touch="+std::to_string(mouthContact.rootTouching)+
+        " tip_gap_cm="+std::to_string(tipGap*100)+" root_gap_cm="+std::to_string(rootGap*100)+" root_touch="+std::to_string(mouthContact.rootTouching)+
         " audio_plays="+std::to_string(mouthContact.rootAudioPlays):"")+
        " submitted="+std::to_string(published)+" gpu_updates="+
        std::to_string(mouthContact.renderCount?mouthContact.renderCount():0));
@@ -822,12 +896,12 @@ void PumpMouth(float dt){
  MarkAttachmentWorld(Mouth,entrance.center);
  Vector3 desired{};
  const float separation=MouthContact::Length(Subtract(entrance.center,probe.tip));
- const auto gate=FollowTarget(entrance,probe,mouthContact.following,desired);
+ const auto gate=FollowTarget(entrance,probe,mouthContact.following,desired,attachmentUsesRyu);
  mouthContact.following=rendererReady&&gate==FollowGate::Accepted;
  const auto targetRotation=mouthContact.following?aim(Add(Subtract(probe.tip,probe.base),desired)):PoseMath::Quaternion{};
  mouthContact.followRotation=PoseMath::Nlerp(mouthContact.followRotation,targetRotation,step);
  auto smoothedTip=bufferWorld(RotateAround(pivot,mouthContact.followRotation,tip));
- if(std::abs(Dot(Subtract(smoothedTip,probe.tip),entrance.outward))>.0004f){
+ if(!attachmentUsesRyu&&std::abs(Dot(Subtract(smoothedTip,probe.tip),entrance.outward))>.0004f){
   auto constrained=ProjectToTipDepth(entrance,probe,smoothedTip);
   mouthContact.followRotation=aim(Subtract(constrained,probe.base));
   auto corrected=bufferWorld(RotateAround(pivot,mouthContact.followRotation,tip));
@@ -837,7 +911,7 @@ void PumpMouth(float dt){
  const bool published=publish();
  if(published)probe.tip=bufferWorld(RotateAround(pivot,rotation,tip));
  float target=0,thickness=0;
- bool touching=false;
+ bool touching=false,retainedOverlap=false;
  if(lipReference){
   const auto& bytes=published?mouthContact.followBytes:mouthContact.sourceBytes;
   auto zero=Subtract(origin,entrance.center);
@@ -858,35 +932,39 @@ void PumpMouth(float dt){
   if(touching){
    thickness=ShaftThickness(mouthContact.lipFrameVertices,mouthContact.triangles,contactProbe,mouthContact.sectionHits);
    target=OpeningForThickness(thickness);
+  }else if(mouthContact.lips.touching){
+   const auto retainedHalf=Add(half,{.002f,.002f,.003f});
+   retainedOverlap=LipBoxContact(mouthContact.lipFrameVertices,mouthContact.triangles,retainedHalf,mouthContact.contactRayHits);
   }
  }
- UpdateMouthAudio(audioPlaying&&rendererReady&&touching);
- mouthContact.opening=target>0?PoseMath::Smooth(mouthContact.opening,target,dt):0;
+ mouthContact.lips.Step(touching,retainedOverlap,target,dt);
+ UpdateMouthAudio(audioPlaying&&rendererReady&&mouthContact.lips.touching);
  auto now=GetTickCount64();
  if(!rendererReady)mouthContact.status="DIH 追蹤需要本版內建 EFMI";
  else if(published&&mouthContact.renderCount&&now-mouthContact.submittedAt>500&&
          mouthContact.renderCount()==mouthContact.renderCountAtSubmit)
   mouthContact.status="已送出追蹤資料，等待 EFMI 繪製 DIH";
  else if(mouthContact.following)mouthContact.status="DIH 末端追蹤嘴部";
- else mouthContact.status=target>0?"嘴部接觸中":"等待 DIH 靠近嘴部正面";
+ else mouthContact.status=mouthContact.lips.touching?"嘴部接觸中":"等待 DIH 靠近嘴部正面";
  if(now-mouthContact.lastTrace>1500){
   mouthContact.lastTrace=now;
   Log("Mouth follow: distance_cm="+std::to_string(separation*100)+
+      " tip_gap_cm="+std::to_string(MouthContact::Length(Subtract(entrance.center,probe.tip))*100)+
       " gate="+FollowGateName(gate)+" base_front_cm="+std::to_string(Dot(Subtract(probe.base,entrance.center),entrance.outward)*100)+
       " tip_front_cm="+std::to_string(Dot(Subtract(probe.tip,entrance.center),entrance.outward)*100)+
       " lip_reference="+std::to_string(lipReference)+" open_gap_cm="+std::to_string(entrance.gap*100)+
       " lip_collision="+std::to_string(touching)+" section_mm="+std::to_string(thickness*1000)+
-      " requested_gap_mm="+std::to_string(target*1000)+" submitted="+std::to_string(published)+
+      " requested_gap_mm="+std::to_string(mouthContact.lips.requested*1000)+" submitted="+std::to_string(published)+
       " face_writes="+std::to_string(mouthContact.faceWrites)+
       " gpu_updates="+std::to_string(mouthContact.renderCount?mouthContact.renderCount():0));
  }
- if(mouthContact.opening<.002f)return;
+ if(mouthContact.lips.opening<.002f)return;
  bool applied=false;
  for(auto& shape:mouthContact.faceShapes){
   if(!Living(shape.renderer)||Call(SharedMesh,shape.renderer)!=shape.mesh)continue;
   void* get[]{&shape.index};
   if(!Value(GetBlendWeight,shape.renderer,shape.base,get)||!std::isfinite(shape.base))continue;
-  shape.written=std::max(shape.base,std::clamp(mouthContact.opening/.065f,0.f,1.f)*100);
+  shape.written=std::max(shape.base,std::clamp(mouthContact.lips.opening/.065f,0.f,1.f)*100);
   if(shape.written==shape.base){applied=true;continue;}
   void* set[]{&shape.index,&shape.written};bool succeeded=false;
   Call(SetBlendWeight,shape.renderer,set,&succeeded);
@@ -904,7 +982,7 @@ void PumpMouth(float dt){
  Vector3 jawPivot{};
  if(!Value(Position,mouthContact.jaw,jawPivot))return;
  const auto lever=std::abs(Dot(Subtract(entrance.center,jawPivot),entrance.outward));
- const float angle=JawAngle(mouthContact.opening,entrance.gap,lever)*.5f;
+ const float angle=JawAngle(mouthContact.lips.opening,entrance.gap,lever)*.5f;
  if(angle<.001f)return;
  auto delta=PoseMath::Quaternion{axis.x*std::sin(angle),axis.y*std::sin(angle),axis.z*std::sin(angle),std::cos(angle)};
  mouthContact.base=animationBase;

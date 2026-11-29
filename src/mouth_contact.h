@@ -62,7 +62,7 @@ inline const char* FollowGateName(FollowGate gate){
  return "invalid";
 }
 
-inline FollowGate FollowTarget(const Entrance& mouth,const Probe& probe,bool engaged,Vector3& offset){
+inline FollowGate FollowTarget(const Entrance& mouth,const Probe& probe,bool engaged,Vector3& offset,bool aimAtOpening=false){
  offset={};
  if(!Finite(mouth.center)||!Finite(mouth.outward)||!Finite(mouth.right)||!Finite(mouth.up))return FollowGate::Invalid;
  auto entry=Subtract(probe.tip,mouth.center);
@@ -75,9 +75,16 @@ inline FollowGate FollowTarget(const Entrance& mouth,const Probe& probe,bool eng
  // An oblique pose can put the base behind the lip plane while the tip
  // approaches the opening. Reject a deep rear approach, not a tilted head.
  if(!atLips&&(baseFront<-.085f||(baseFront<-.025f&&tipFront<-.035f)))return FollowGate::Behind;
- if(!engaged&&(std::abs(Dot(entry,mouth.right))>mouth.width+.025f||
-               std::abs(Dot(entry,mouth.up))>.040f))return FollowGate::Lateral;
- const auto tip=ProjectToTipDepth(mouth,probe,mouth.center);
+ const float sideMargin=aimAtOpening?.060f:.025f;
+ const float verticalMargin=aimAtOpening?.075f:.040f;
+ if(!engaged&&(std::abs(Dot(entry,mouth.right))>mouth.width+sideMargin||
+               std::abs(Dot(entry,mouth.up))>verticalMargin))return FollowGate::Lateral;
+ Vector3 tip{};
+ if(aimAtOpening){
+  auto direction=Subtract(mouth.center,probe.base);
+  if(!Normalize(direction))return FollowGate::Reach;
+  tip=Add(probe.base,Scale(direction,length));
+ }else tip=ProjectToTipDepth(mouth,probe,mouth.center);
  if(Length(Subtract(tip,mouth.center))>(engaged?.09f:.065f))return FollowGate::Reach;
  offset=Subtract(tip,probe.tip);
  return FollowGate::Accepted;
@@ -187,8 +194,11 @@ inline Vector3 RotateAround(Vector3 pivot,PoseMath::Quaternion rotation,Vector3 
  return Add(pivot,PoseMath::Rotate(rotation,Subtract(point,pivot)));
 }
 
-inline float RootRotationWeight(float rootToTip){
- const auto t=std::clamp((rootToTip-.20f)/(.42f-.20f),0.f,1.f);
+inline float RootRotationWeight(float rootToTip,float ryuSpanMeters=0){
+ // Keep Ryu's first 5 mm fixed at the seam, regardless of its mesh length.
+ const float fixedEnd=ryuSpanMeters>0?.005f/ryuSpanMeters:.20f;
+ const float rigidStart=fixedEnd+(ryuSpanMeters>0?.20f:.22f);
+ const auto t=std::clamp((rootToTip-fixedEnd)/(rigidStart-fixedEnd),0.f,1.f);
  return t*t*(3-2*t);
 }
 
@@ -302,6 +312,32 @@ inline float OpeningForThickness(float thickness){
  if(!std::isfinite(thickness)||thickness<=0)return 0;
  return .036f*(1-std::exp(-thickness/.04f));
 }
+
+struct LipOpening {
+ bool touching=false;
+ float opening=0,requested=0,missingTime=0;
+
+ void Step(bool contact,bool retainedOverlap,float sample,float dt){
+  const float elapsed=std::isfinite(dt)&&dt>0?std::min(dt,.05f):0.f;
+  if(contact||(touching&&retainedOverlap)){
+   missingTime=0;
+   if(contact){
+    if(!touching)requested=OpeningForThickness(.006f);
+    touching=true;
+    if(sample>0&&std::isfinite(sample))requested=sample;
+   }
+  }else if(touching){
+   missingTime+=elapsed;
+   if(missingTime>=.12f){
+    requested=0;
+    touching=false;
+   }
+  }
+  const float release=touching?5.f:12.f;
+  const float rate=requested>opening?20.f:release;
+  opening+=(requested-opening)*(1-std::exp(-rate*elapsed));
+ }
+};
 
 inline float JawAngle(float opening,float gap,float lever){
  if(!std::isfinite(opening)||!std::isfinite(gap)||!std::isfinite(lever))return 0;

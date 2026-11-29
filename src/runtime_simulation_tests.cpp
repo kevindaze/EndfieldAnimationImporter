@@ -491,6 +491,117 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
  generatedEntry.animation="clip:absolute_test";generatedEntry.controlledPose="inherit";Check(PrepareCalibration(generatedEntry)&&BeginPose(Mode::Custom)&&pose.targetEntity==nullptr,"calibration binds imported animation to generated partner without entity");pose.clipPaused=true;pose.scrubbing=true;ApplyPose();Check(bool(pose.pins)&&TargetValid(),"imported animation continues on generated partner");StopPose("generated custom restore",true);auto savedGeneratedSlot=presetBank.slots[0];presetBank.slots[0]=generatedEntry;TriggerPreset(0);Check(activePreset==0&&pose.pins&&pose.targetEntity==nullptr,"hotkey preset plays imported animation on generated partner");StopPose("generated hotkey restore",true);presetBank.slots[0]=savedGeneratedSlot;
  targetPresent=true;{Pins p;int matches=0;EachPartner(p,[&](void* e,void* model,int){if(Presets::Identity(ObjectName(model))=="chr_0004_pelica"){++matches;Check(e==nullptr,"generated model takes precedence over same-name squad member");}});Check(matches==1,"same-name generated and squad models are not ambiguous");}
  targetPresent=false;spawnContracts.setActive.method_info=reinterpret_cast<void*>(9998);spawnContracts.destroy.method_info=reinterpret_cast<void*>(9999);Check(BeginPose(Mode::Standing),"generated partner rebinds before removal");Check(RemoveSpawnedCharacter()&&!pose.pins&&!spawnedCharacter.object&&owners.empty()&&pins==0,"removing generated partner stops playback and releases ownership before destruction");targetPresent=originalTargetPresence;
+ {
+  PairedAnimations::Library library;
+  Presets::Entry base;
+  base.enabled=true;
+  base.animation="clip:absolute_test";
+  base.controlledPose="none";
+  base.target="chr_0004_pelica";
+  auto pairId=library.Create(base,"Attachment variants");
+  auto second=base;
+  second.target="chr_0005_chen";
+  second.attachment.emplace();
+  second.attachment->target=MouthContact::Attachment::LeftHand;
+  second.attachment->offsets[2]={1,2,-3};
+  second.attachment->volume=37;
+  second.ryuAttachment=second.attachment;
+  second.ryuAttachment->target=MouthContact::Attachment::Mouth;
+  second.ryuAttachment->offsets[0]={3,1,-2};
+  second.ryuAttachment->volume=55;
+  Check(library.Add(pairId,second),"store independent partner attachment");
+  auto first=base;
+  first.attachment.emplace();
+  first.attachment->target=MouthContact::Attachment::RightHand;
+  first.attachment->offsets[3]={-1,-2,3};
+  first.attachment->volume=62;
+  Check(library.Update(pairId,first),"update original partner attachment");
+  auto other=base;
+  other.animation="clip:other";
+  auto otherId=library.Create(other,"Other animation");
+  auto data=library.Encode();
+  data["items"][1]["base"].erase("attachment");
+  data["items"][1]["variants"][other.target].erase("attachment");
+  PairedAnimations::Library restored;
+  Presets::Entry resolved;
+  Check(restored.Read(data),"read current attachment variants and legacy pair");
+  Check(restored.Resolve(pairId,first.target,false,resolved)&&resolved.attachment&&
+        resolved.attachment->Encode()==first.attachment->Encode(),"restore original attachment mode, XYZ and volume");
+  Check(restored.Resolve(pairId,second.target,false,resolved)&&resolved.attachment&&
+        resolved.attachment->Encode()==second.attachment->Encode(),"restore second partner attachment independently");
+  Check(resolved.ryuAttachment&&resolved.ryuAttachment->Encode()==second.ryuAttachment->Encode(),
+        "restore the Ryu settings independently of the legacy mesh settings");
+  attachmentUsesRyu=true;
+  Check(AttachmentSettings(resolved).offsets[0][0]==3&&AttachmentSettings(first).target==MouthContact::Attachment::Off,
+        "Ryu gets its own offsets and starts disabled when only legacy settings exist");
+  attachmentUsesRyu=false;
+  Check(AttachmentSettings(resolved).offsets[2][0]==1,"legacy selection retains existing settings");
+  const auto previousDraft=workflow.draft;
+  const auto previousSlot=presetBank.slots[0];
+  const auto previousActive=activePreset;
+  const auto previousPartner=selectedIdentity;
+  const auto previousFolder=efmiScan.folder;
+  const auto previousOffsets=mouthContact.attachmentOffsets;
+  efmiScan.folder=L"fixture";
+  activePreset=0;
+  selectedIdentity=resolved.target;
+  presetBank.slots[0]=resolved;
+  workflow.draft=resolved;
+  attachmentUsesRyu=true;
+  Check(SetAttachmentOffset(1,0,2)&&mouthContact.attachmentOffsets[1][0]==2&&
+        attachmentMarker.target==MouthContact::Attachment::Pelvis&&attachmentMarker.expires>GetTickCount64(),
+        "editing the active shortcut updates its position and requests the preview marker");
+  selectedIdentity=first.target;
+  Check(SetAttachmentOffset(1,0,4)&&mouthContact.attachmentOffsets[1][0]==2&&
+        workflow.draft.ryuAttachment->offsets[1][0]==4,
+        "editing another partner preserves the playing shortcut and updates the draft");
+  attachmentUsesRyu=false;
+  attachmentMarker={};
+  workflow.draft=previousDraft;
+  presetBank.slots[0]=previousSlot;
+  activePreset=previousActive;
+  selectedIdentity=previousPartner;
+  efmiScan.folder=previousFolder;
+  mouthContact.attachmentOffsets=previousOffsets;
+  static int meshResets=0;
+  auto beforePlayback=std::move(mouthContact);
+  bool previousContracts=poseContracts;
+  poseContracts=false;
+  mouthContact=MouthRuntime{};
+  mouthContact.submit=+[](const wchar_t* file,const void* bytes,UINT size)->BOOL{
+   if(!file&&!bytes&&!size)++meshResets;
+   return TRUE;
+  };
+  mouthContact.submitted=true;
+  mouthContact.following=true;
+  mouthContact.followRotation=Handshake::XYZ(0,12,0);
+  Check(!BeginPose()&&meshResets==1&&!mouthContact.submitted&&!mouthContact.following&&
+        PoseMath::SameRotation(mouthContact.followRotation,PoseMath::Quaternion{}),
+        "attempting a new playback resets the previous mesh before binding");
+  mouthContact=std::move(beforePlayback);
+  poseContracts=previousContracts;
+  EfmiBridge::Scan appearances;
+  appearances.mods.emplace_back();
+  appearances.mods.back().meshes.push_back({"Component 10 Ryu Mat06_07"});
+  const auto merged=FindAttachmentMesh(appearances);
+  Check(merged.ryu&&merged.merged&&!merged.ambiguous,"recognize merged Ryu Mat06 and Mat07");
+  bool refused=false;
+  try{AttachmentDrawIndices(merged,23962);}catch(const std::runtime_error&){refused=true;}
+  Check(refused,"unknown combined draw layout is rejected before reading it");
+  auto& meshes=appearances.mods.back().meshes;
+  meshes.front()={"Component 10 Ryu Mat06","","","Resource_Component10_VB0",
+                 "Resource_Component10_IB",RyuMat06Count,RyuMat06Start,0};
+  Check(FindAttachmentMesh(appearances).ryu&&!FindAttachmentMesh(appearances).root,"recognize standalone Ryu Mat06");
+  meshes.push_back({"Component 10 Ryu Mat07","","","Resource_Component10_VB0",
+                   "Resource_Component10_IB",RyuMat07Count,RyuMat06Start+RyuMat06Count,0});
+  Check(FindAttachmentMesh(appearances).root==&meshes[1],"pair the split Ryu draw with its base");
+  meshes[1].start+=3;
+  Check(!FindAttachmentMesh(appearances).root,"do not attach a different Mat07 draw layout");
+  meshes.push_back({"Component 9 / dih"});
+  Check(FindAttachmentMesh(appearances).ambiguous,"multiple supported appearances still require choosing one");
+  Check(restored.Resolve(otherId,base.target,false,resolved)&&!resolved.attachment&&!resolved.ryuAttachment,
+        "same partner in a different legacy animation does not inherit saved attachment");
+ }
  {PairedAnimations::Library library;Presets::Entry base;base.enabled=true;base.animation="clip:absolute_test";base.controlledPose="none";base.target="chr_0004_pelica";base.grip.values[0]=1;auto pairId=library.Create(base,"Test pair");auto second=base;second.target="chr_0005_chen";second.grip.values[0]=2;second.grip.values[21]=3;Check(library.Add(pairId,second),"pair adds separate main and partner parameters for a supported role");Presets::Entry resolved;Check(library.Resolve(pairId,second.target,false,resolved)&&resolved.target==second.target&&resolved.grip.values[0]==2&&resolved.grip.values[21]==3,"supported role parameters take precedence with reuse disabled");Check(library.Resolve(pairId,second.target,true,resolved)&&resolved.grip.values[0]==2,"supported role parameters take precedence with reuse enabled");Check(library.Resolve(pairId,"chr_0025_ardelia",false,resolved)&&resolved.target==base.target&&resolved.grip.values[0]==1,"unsupported role falls back to original partner when reuse is disabled");Check(library.Resolve(pairId,"chr_0025_ardelia",true,resolved)&&resolved.target=="chr_0025_ardelia"&&resolved.grip.values[0]==1,"unsupported role uses original parameters on selected partner when reuse enabled");Check(!library.Add(pairId,second),"duplicate role support does not overwrite stored calibration");auto updated=second;updated.grip.values[0]=3;updated.grip.values[21]=4;Check(library.Update(pairId,updated)&&library.Resolve(pairId,second.target,false,resolved)&&resolved.grip.values[0]==3&&resolved.grip.values[21]==4,"update saves both actors for supported partner");Check(library.Find(pairId)->base.grip.values[0]==1,"updating variant preserves original fallback");Check(library.Update(pairId,base),"original role can be updated");auto revisedBase=base;revisedBase.grip.values[0]=4;Check(library.Update(pairId,revisedBase)&&library.Find(pairId)->base.grip.values[0]==4&&library.Find(pairId)->variants.at(second.target).grip.values[0]==3,"original update refreshes fallback without changing other partners");PairedAnimations::Library roundtrip;Check(roundtrip.Read(library.Encode()),"updated pair remains valid after serialization");Check(library.Update(pairId,second)&&library.Update(pairId,base),"restore fixture after update regression");auto different=second;different.animation="clip:other";Check(!library.Add(pairId,different),"different animation sources cannot be added as a role variant");PairedAnimations::Library restoredPairs;Check(restoredPairs.Read(library.Encode())&&restoredPairs.Resolve(pairId,second.target,false,resolved)&&resolved.grip.values[21]==3,"paired role calibrations roundtrip through persistent JSON");auto corrupt=library.Encode();corrupt["items"][0]["variants"][second.target]["animation"]="clip:other";Check(!restoredPairs.Read(corrupt)&&restoredPairs.Has(pairId,second.target),"invalid pair storage is rejected without changing existing library");Presets::Bank legacy;legacy.slots[0]=base;legacy.slots[1]=second;PairedAnimations::Library migrated;Check(migrated.Migrate(legacy)&&migrated.pairs.size()==1&&legacy.slots[0].pairId==legacy.slots[1].pairId&&migrated.Has(legacy.slots[0].pairId,second.target),"legacy slots merge role variants and retain hotkey assignments");Check(!migrated.Migrate(legacy),"legacy migration is idempotent");auto bankJson=legacy.Encode();Presets::Bank readBank;Check(readBank.Read(bankJson)&&readBank.slots[0].pairId==legacy.slots[0].pairId,"paired hotkey references persist in bank JSON");legacy.slots[2]=base;legacy.slots[2].grip.values[0]=4;Check(migrated.Migrate(legacy)&&migrated.pairs.size()==2&&legacy.slots[2].pairId!=legacy.slots[0].pairId,"legacy conflicting calibrations remain separate instead of losing parameters");auto priorPair=legacy.slots[1].pairId;legacy.slots[1].animation="clip:changed_source";Check(migrated.Migrate(legacy)&&legacy.slots[1].pairId!=priorPair&&migrated.Find(priorPair),"changing a legacy slot source creates a new pair without reusing a stale reference");OperatorRoster::Whitelist whitelist;Check(whitelist.Allows(base.target)&&whitelist.Allows(second.target),"operator whitelist defaults to all enabled");whitelist.Toggle(second.target);Check(!whitelist.Allows(second.target)&&whitelist.Allows(base.target),"unchecked operator is excluded without affecting other roles");OperatorRoster::Whitelist readWhitelist;Check(readWhitelist.Read(whitelist.Encode())&&!readWhitelist.Allows(second.target),"operator whitelist persists");Check(!readWhitelist.Read(Presets::Json::array({"../invalid"}))&&!readWhitelist.Allows(second.target),"malformed whitelist does not replace valid configuration");}
  {auto savedPairs=pairedAnimations;auto savedBank=presetBank;auto savedDraft=workflow.draft;auto savedBones=boneTarget;auto savedGrip=gripTarget;auto savedCurrent=gripCurrent;auto savedReuse=partnerAnimationReuse;auto savedName=targetGo.name;auto savedIdentity=selectedIdentity;pairedAnimations={};Presets::Entry base;base.enabled=true;base.target="chr_0004_pelica";base.animation="standing";base.controlledPose="inherit";base.grip.values[0]=1;auto id=pairedAnimations.Create(base,"Runtime pair");auto variant=base;variant.target="chr_0005_chen";variant.grip.values[0]=2;variant.grip.values[21]=3;pairedAnimations.Add(id,variant);workflow.draft=variant;gripTarget=base.grip;ApplyKnownPairOnSourceSelection();Check(workflow.draft.pairId==id&&gripTarget.values[0]==2&&gripTarget.values[21]==3,"manual source selection recognizes existing pair and loads both role parameters");presetBank.slots[0]=base;presetBank.slots[0].pairId=id;workflow.draft.target=variant.target;targetGo.name="chr_0005_chen_postmodel(Clone)#test";partnerAnimationReuse=false;Check(PreparePreset(0)&&selectedIdentity==variant.target&&gripTarget.values[0]==2&&gripTarget.values[21]==3&&BeginPose(armedMode),"actual preset pipeline uses role-specific parameters with reuse disabled");StopPose("paired variant restore",true);partnerAnimationReuse=true;Check(PreparePreset(0)&&selectedIdentity==variant.target&&gripTarget.values[0]==2,"actual preset pipeline keeps role-specific parameters with reuse enabled");workflow.draft.target="chr_0025_ardelia";targetGo.name=savedName;partnerAnimationReuse=false;Check(PreparePreset(0)&&selectedIdentity==base.target&&gripTarget.values[0]==1,"actual preset pipeline falls back to saved original when selected role is unsupported");pairedAnimations=savedPairs;presetBank=savedBank;workflow.draft=savedDraft;boneTarget=savedBones;gripTarget=savedGrip;gripCurrent=savedCurrent;partnerAnimationReuse=savedReuse;targetGo.name=savedName;selectedIdentity=savedIdentity;}
  {Check(FirstFiveCharacters("一二三四五六")=="一二三四五"&&FirstFiveCharacters("abcdef")=="abcde"&&FirstFiveCharacters("🙂甲乙丙丁戊")=="🙂甲乙丙丁","pair naming counts Unicode characters without splitting UTF-8");auto oldLibrary=animationLibrary;auto oldPairs=pairedAnimations;auto mainName=std::make_shared<ImportedAnimation::Clip>();mainName->name="主控動畫名稱測試";auto partnerName=std::make_shared<ImportedAnimation::Clip>();partnerName->name="互動動畫名稱測試";animationLibrary["naming_main"]=mainName;animationLibrary["naming_partner"]=partnerName;Presets::Entry entry;entry.controlledPose="imported";entry.controlledAnimation="clip:naming_main";entry.animation="clip:naming_partner";entry.target="chr_0005_chen";auto expected="主控動畫名x互動動畫名x陳千語";Check(PairName(entry)==expected,"default pair name uses five characters of both display names and readable operator name");pairedAnimations={};auto key=pairedAnimations.Create(entry,entry.animation);auto p=pairedAnimations.Find(key);p->legacyName=true;Check(RepairPairedNames()&&p->name==expected&&p->base.animation==entry.animation,"legacy internal ID names are repaired without changing motion bindings");Check(RenamePaired(key," 自訂配對名稱 ")&&p->name=="自訂配對名稱"&&p->customName,"rename stores trimmed custom display name");Check(!RepairPairedNames()&&p->name=="自訂配對名稱","automatic name repair preserves explicit renames");Check(!pairedAnimations.Rename(key,"   ")&&!pairedAnimations.Rename("unknown","name"),"invalid rename leaves existing pair unchanged");PairedAnimations::Library restored;Check(restored.Read(pairedAnimations.Encode())&&restored.Find(key)->customName&&restored.Find(key)->name=="自訂配對名稱"&&restored.Find(key)->variants.size()==1,"renamed pair persists without changing its ID or variants");auto humanKey=pairedAnimations.Create(entry,"原本的自訂槽位名稱");pairedAnimations.Find(humanKey)->legacyName=true;Check(RepairPairedNames()&&pairedAnimations.Find(humanKey)->name=="原本的自訂槽位名稱","legacy human-readable slot names are preserved");pairedAnimations=oldPairs;animationLibrary=oldLibrary;}

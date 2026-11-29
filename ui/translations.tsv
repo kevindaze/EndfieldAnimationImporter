@@ -559,3 +559,14 @@ EFMI 網格設定檔路徑	EFMI mesh profile path
 等待遊戲更新還原原始網格	Waiting for gameplay to restore the original mesh
 等待遊戲更新列出 renderer 與骨骼	Waiting for gameplay to list renderers and bones
 EFMI 形變權重無效	Invalid EFMI shape weight
+動畫裁剪	Trim Animation
+吸附設定	Attachment Settings
+調整後請保存當前角色的配對參數。	Save the current character’s paired settings after adjusting.
+服裝設定	Clothing Settings
+還原吸附預設	Reset Attachment Settings
+正在播放另一個配對或角色，調整只會顯示定位點	Another pair or partner is playing. These adjustments only move the marker.
+定位點超出模型長度，請微調站位或吸附點	The point is beyond the model's reach. Adjust actor placement or the attachment point.
+刪除此配對動畫？對應的快捷鍵會清除。	Delete this paired animation? Assigned hotkeys will be cleared.
+刪除配對動畫	Delete Paired Animation
+刪除配對動畫失敗	Could not delete the paired animation
+已刪除配對動畫	Paired animation deleted

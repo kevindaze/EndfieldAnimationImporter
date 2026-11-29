@@ -1,230 +1,93 @@
 # EndfieldAnimationImporter User Guide
 
-> **Standalone launch** EAI includes its own game host and EFMI loader. Start the game with `EAI.Launcher.exe` from the extracted package.
-
 [繁體中文](README.md) | English
 
-Version: 3.6.9 · Windows x64
+## Launch the game
 
-## Before You Start
+1. On Windows x64, extract the full package and open `EAI.Launcher.exe`.
+2. Click **Browse…**, select `Endfield.exe`, and click **Launch Game**.
+3. Enter a playable scene and press **Num0**. Click **Connect to Game** above the tabs.
+4. Use either Endministrator as the controlled character and select a partner. EAI spawns partners who are outside the party.
 
-- Extract the EAI package. The native importer handles FBX and VMD directly. The Blender option requires [Blender](https://www.blender.org/download/) 4.2 or later.
-- Control the male or female Endministrator. Partners can be selected from the whitelist and are spawned automatically when outside the squad.
-- Disable other first-person/camera modules before starting the game.
-- EAI suppresses near-camera character fading by default.
+Use the launcher sidebar to switch languages, reopen the appearance mod guide, or open the logs. Before launching, disable other first-person or camera mods. If you previously installed EML's DLL autostart, remove it through EML.
 
-1. Extract the full EAI ZIP, open EAI.Launcher.exe, select the game, and launch it. Restart the game after updating.
-2. Enter a playable scene and press **Num0** to open the panel.
-3. Under **Module Settings → Partner**, select **Connect Game Entry**.
-4. Choose a partner from the whitelist dropdown. A model is spawned automatically if the operator is not in your squad.
+## Import FBX or VMD
 
-### EAI Standalone Launcher
+1. Stop playback. In **Animation Import → Import Engine**, select EAI or Blender. The Blender option requires [Blender 4.2 or later](https://www.blender.org/download/). If EAI cannot find it, select the folder containing `blender.exe`.
+2. Click **Import Controlled FBX / VMD** or **Import Partner FBX / VMD**. For a two-character motion, import each character separately. For VMD, select the motion file directly.
+3. In **Module Settings → Calibration**, select the controlled and partner animations in their respective sections, then click **Play Animation** to preview them. If you have no controlled animation, select a **Controlled Preset Pose**.
 
-- **Browse** to select `Endfield.exe` in your game folder, then click **Launch Game**. The launcher remembers the path.
-- **Language** Switch between Traditional Chinese and English in the sidebar. The launcher, in-game panel and web panel use this saved preference.
-- **Appearance Mod Guide** The guide opens once, the first time you start the launcher with this feature. Click the X in the title bar to close it, or reopen it from the sidebar.
-- **Launch troubleshooting** Check the launch and host logs below the controls, or click **Open Logs**. Windows may ask for approval when the game requires administrator privileges.
+A controlled animation is tied to the Endministrator selected during import. If a different character moves incorrectly, select that character and import again. If VMD foot IK looks off, try importing with Blender.
 
-If you installed EML DLL autostart, uninstall it from EML before launching through EAI. EAI stores settings and animations in `%LOCALAPPDATA%/BetterEndfield/Interaction`.
+## Calibrate placement and motion
 
+- Use the timeline slider or frame buttons to seek. The slider shows the current time and total duration on the right. To loop a section, open **Trim Animation**, mark the start and end, then enable **Loop Range**.
+- Enable **Sync Controlled / Partner Animations** to operate both timelines together.
+- In **Bone Settings**, click **Refresh All Bones** and expand **All Bone Parameters**. **Partner** appears above **Controlled Character Bones**. Adjust the character root to move or rotate the whole character. Drag the sliders or click their values to type a number. Offsets use centimeters and angles use degrees.
+- Choose a **Support Mode** to pin one foot or knee. Use the character root's Y offset to adjust height. Stop and play again to reset the support point.
 
-## Quick Start
+Press **Num0** or **Esc** to return to the game.
 
-```mermaid
-flowchart TD
-    A[Connect and select characters] --> B[Import FBX / VMD]
-    B --> C[Select animation and calibrate]
-    C --> D[Save Paired Animation]
-    D --> E[Choose paired animation for slot]
-    E --> F[Return to gameplay and press numpad key]
-```
+## Save a pair and assign a hotkey
 
-## Import Animations
+1. After calibration, click **Save Paired Animation**.
+2. Open **Interaction Presets**, assign a paired animation to a numpad slot from **1–9**, and click **Save Settings**.
+3. Turn on **Num Lock** and return to the game. Press the slot key to play, press it again to stop, or press another assigned key to switch.
 
-1. Stop the current animation and check your Endministrator and partner.
-2. Under **Animation Import**, set **Import Engine** to EAI or Blender. Your selection is saved and defaults to Blender. With Blender selected, choose the folder containing `blender.exe` if detection fails.
-3. Use **Import Controlled FBX / VMD** or **Import Partner FBX / VMD**, select a file, and wait for completion.
-4. Select the animation in the corresponding calibration menu. Importing does not automatically start playback.
+Use **Rename** or **Delete** under **Paired Animations**. Deleting a pair clears its hotkeys and keeps the source animations in the library. To support another partner with the same pair, switch characters, recalibrate, and click **Add Support for Current Partner**. After recalibrating a supported partner, click **Update Current Partner Parameters** (更新當前角色參數). Enable partner animation reuse to play with a partner who has no saved parameters.
 
-VMD imports motion without requiring an MMD reference model. Native EAI handles common humanoid FBX skeletons. Import each actor separately for paired animations. VMD leg IK may differ between engines. Select Blender to reproduce its original leg motion.
+### Save or share a clip
 
-Controlled animations are bound to the male or female Endministrator used during import. If a partner animation looks incorrect on another character, select that character and reimport.
+Play the animation, open **Trim Animation** below the timeline, and mark the start and end. The clip must be at least 0.2 seconds long. Click **Save Animation** to add it to your library. To share a file, use **Save Clip As** and load the JSON through **Animation Import → Import Partner JSON**.
 
-Without an imported controlled animation, choose a default Endministrator pose: standing, waist hug, or head pat. Select **None** to disable it. These poses are experimental and may need placement adjustments.
+## Use Free Camera
 
-## Calibrate Animations
+Connect to the game, then click **Enable Free Camera** in the **Free Camera** tab or close the panel and use the shortcut (default **F9**). Press the same shortcut or **Esc** to exit.
 
-The controlled character and partner have separate calibration menus. Selecting an animation displays its timeline in a paused state.
-
-| Control | Purpose |
+| Action | Control |
 | --- | --- |
-| Play / Stop Animation | Preview / restore the character, keeping adjustments |
-| Loop Calibration Animation | Repeat playback |
-| Time slider, Previous / Next Frame | Seek and pause; each frame is 1/30 second |
-| Resume / Pause Timeline | Resume or pause at the current time |
-| Mark Start / End, Loop Range | Select and repeat a clip |
-| Sync Controlled / Partner Animations | Synchronize playback, stop, pause, time, and range markers |
+| Move | **WASD** |
+| Rise / descend | **E / Q** |
+| Look around | Hold and drag the right mouse button |
+| Move faster | Hold **Shift** |
+| Play an interaction preset | Number row or numpad **1–9** |
 
-Playing or stopping does not close the panel. Press **Num0 or Esc** to return to gameplay.
+Click **Reset Camera Position** to return near the controlled character. Enable **Hide Game UI When Camera Starts** to hide the interface while using Free Camera.
 
-### Bones and Placement
+## Install and adjust EFMI appearances
 
-1. Under **Bone Settings**, refresh all bones.
-2. Expand the controlled character or partner and adjust the desired bone. The character root moves or rotates the entire character; positions use centimetres and angles use degrees.
-3. Drag a slider or click its value to enter a number. Negative values and decimals are accepted.
-4. Use **Restore Default Bones** to clear adjustments.
+EAI bundles EFMI and the Ryu appearance for the male Endministrator. Start the game through the EAI launcher and switch to the male Endministrator to use it. Disable Ryu before using another appearance for that character.
 
-Pause at the same frame before adjusting to make comparison easier.
+1. Click **Open mod Folder** in the launcher. Extract each appearance into its own subfolder under `mod` and keep its INI, meshes, textures, and dependencies in their original structure.
+2. Launch through EAI and switch to the matching character. To disable an appearance, close the game and rename its folder to `DISABLED_originalName`.
+3. Open **External Model Adjustments** in the Num0 or web panel. Click **Rescan** after adding or removing appearances.
+4. Expand the appearance and use **Mesh Transform** to adjust parts. Click **Reset Mesh (Including Matching LODs)** to reset a part. Preview sliders under **Clothing Settings** and click **Save Settings** to keep the changes. If a parameter does not apply live, press **F10** to reload EFMI.
 
-### Support Modes
+### Adjust contact
 
-- **Free:** General motion, jumping, or lifting feet.
-- **Left / Right Foot:** Use one foot as the support point.
-- **Left / Right Knee:** Use one knee as the support point.
+Switch to the male Endministrator and enable Ryu or another EFMI appearance that supports contact. Enable one at a time. Contact settings are saved per paired animation and partner.
 
-Support does not automatically detect the ground. Adjust the character root's Y position if a foot or knee is at the wrong height. Stop and replay to reset the support point.
+1. Select the paired animation and partner. Open **Module Settings → Attachment Settings**, choose a contact mode, and play the animation to preview it.
+2. Use the XYZ sliders to adjust position and depth. Watch the green marker while dragging. Pelvic Contact also has a volume slider. Click **Reset Attachment Settings** to reset contact for the current appearance and partner.
+3. For a new pair, click **Save Paired Animation**. For an existing pair, click **Add Support for Current Partner** or **Update Current Partner Parameters** (更新當前角色參數) to save.
 
-## Paired Animations and Hotkeys
+## Spawn characters and apply breast physics
 
-1. Calibrate both characters, then press **Save Paired Animation**.
-2. Expand **Interaction Presets** and choose a Numpad 1–9 slot.
-3. Assign an entry from the **Paired Animations** dropdown. Save Settings after changing a slot name or enabled state.
-4. Turn on **Num Lock**, return to gameplay, and press the assigned numpad key.
+- **Spawn a character** from the **Spawn Character** tab. Select an operator and click **Spawn** to set them as the partner. Select and spawn another operator to replace them, or click **Remove Character**. If an operator is missing from the selector, check the whitelist and click **Save Whitelist**.
+- **Apply breast physics** in the **Breast Physics** tab. Enable physics and select the controlled character, partner, or a character manually. If the tab reports a missing preset or skeleton, choose a supported character. Use one breast physics mod per character.
 
-**Press the same key to stop or another configured key to switch.** Existing presets are migrated automatically with their hotkey assignments preserved.
+## Troubleshooting
 
-Default names use the first five characters of the main animation, `x`, the first five of the partner animation, `x`, and the partner name. Use **Rename** on the right to change the name without affecting animations, parameters, or hotkeys.
-
-Expand **Paired Animations** above partner calibration to load both animations and their parameters. The selected partner is retained. Supported partners load their dedicated parameters for both characters; unsupported partners use the original parameters and can be calibrated and added as supported partners.
-
-To support another operator, keep the same two animations, change the partner, calibrate both characters, then press **Add Support for Current Partner**. The save-pair button is disabled for an existing pair. To revise a supported partner, recalibrate and click **Update Current Partner Parameters**. This saves both characters’ parameters for that partner. Other partners remain unchanged; assigned hotkeys use the updated parameters on their next playback.
-
-Each supported operator stores its own parameters for both characters:
-
-| Selected partner | Playback behavior |
+| Symptom | What to do |
 | --- | --- |
-| Has dedicated parameters | Uses those parameters regardless of the reuse switch |
-| Unsupported, reuse disabled | Uses the original saved partner and parameters |
-| Unsupported, reuse enabled | Uses the selected partner with the original parameters; proportions may cause offsets |
+| Panel is missing or the game cannot connect | Extract the full package and restart through the EAI launcher. Press **Num0** in a playable scene and disable other camera mods. |
+| FBX or VMD import fails | Stop playback. Use a single-character FBX or a VMD with character motion. Check the Blender path if using Blender. |
+| Numpad shortcut does nothing | Check **Num Lock**, the assigned slot, and any character message in the panel. |
+| A saved clip or paired source is missing | In **Animation Import**, load the saved JSON or the JSON referenced by the pair. |
+| An appearance is visible in-game but missing from the list | Open **External Model Adjustments → Mod Scan** and click **Rescan**. |
+| An appearance requires a newer EFMI version | Update EAI or use a compatible version of the appearance. |
+| An appearance or adjustment does not apply | Check the `mod` subfolder, character, and dependencies. Rescan and save. Press **F10** if a reload is needed. |
 
-## Save Clips and Share
+When reporting an issue, use **Open Logs** in the launcher to collect `launch.log` and `host.log`. Include your EAI version, characters, and steps to reproduce. To back up settings and animations, click **Open Data Folder** in the launcher and copy the entire `Interaction` folder.
 
-Mark a start and end on the timeline. Clips must be at least 0.2 seconds long.
-
-| Button | Purpose |
-| --- | --- |
-| Save Animation | Add the clip to the local animation list |
-| Save Clip As | Save animation JSON without adding it to the list |
-
-Load animation JSON through **Animation Import → Import Partner JSON**. Recipients can import a shared JSON, calibrate it, and save their own animation pair.
-
-## Free Camera
-
-Connect to the game, then select **Enable Free Camera** in the in-game Free Camera tab. The panel will collapse and return focus to the game. You can also close the panel and use the shortcut. Press the shortcut again or press **Esc** to exit. The default shortcut is **F9** and can be changed. While Free Camera is active, press **1–9 (number row or numpad)** to play interaction presets; press the same key to stop or another key to switch.
-
-| Control | Purpose |
-| --- | --- |
-| WASD | Move forward, backward, left, and right |
-| E / Q | Move up / down |
-| Hold right mouse button and drag | Turn the camera |
-| Hold Shift | Double movement speed |
-| Reset Camera Position | Return near the controlled character |
-
-Enable **Hide Game UI When Camera Starts** to hide the game interface and restore it on exit.
-
-## Breast Physics
-
-Enable **Enable Partner Breast Physics** on the **Breast Physics** page.
-
-- **Automatically Apply to Partner** follows the selected partner.
-- **Automatically Apply to Controlled Character** follows the controlled character; only one automatic mode can be enabled.
-- Manual selection disables both automatic modes and targets a non-controlled partner, including supported generated models.
-- Built-in presets are used without parameter controls. Only one character is affected; missing presets or bones are reported on the page.
-- Do not apply another breast physics module to the same character simultaneously.
-
-## EFMI External Model Adjustments
-
-1. Launch with EAI and open **External Model Adjustments** in the Num0 or web panel. EAI scans the `mod` folder next to the launcher. Click **Rescan** after adding or removing appearances.
-2. Under **External Model Adjustments → Mesh Transform**, drag a supported part's scale, rotation, position, or pivot slider. You can switch parts at any time. Bundled EFMI applies changes live and saves them automatically.
-3. To restore a part, use its mesh reset button. To disable all mesh adjustments in the scanned folder, click **Disable Bridge**.
-
-Drag sliders under **Available Parameters** to preview native INI variables loaded by bundled EFMI. Use **Save Settings** to save an override in the bridge. Reload EFMI with F10 when a parameter cannot be previewed or after disabling a loaded legacy bridge.
-
-### Mouth Contact (Experimental)
-
-Enable **Mouth Contact** under **External Model Adjustments** in the Num0 or web panel. It starts off each session. Use the male Endministrator with an EFMI appearance containing `Component 9 / dih` or `Component 9 / weap`, connect to the game, and play a paired animation.
-
-When the DIH approaches the mouth from the front, the entire part rotates around its base and the tip aims at the entrance along a fixed-length arc. Once the DIH mesh touches the lip contact box, its thickness perpendicular to the shaft and the existing opening determine the extra jaw rotation or opening blend shape. Aiming uses the insertion depth of the current pose. The feature uses the poses produced by MMD playback.
-
-The same panel also offers Pelvic Contact, Left-Hand Contact, and Right-Hand Contact. Select one contact target at a time. All contact options start disabled. The new targets use the partner’s bones to estimate the contact point. Pelvic Contact aims the DIH axis at the pelvic anchor within 1.3 times the mesh length from the pivot. The mesh keeps its original length. Hand Contact turns the tip toward the palm. The rotation eases back when the target moves out of reach.
-
-During paired animation playback, the mouth contact sound loops while the meshes touch and stops on separation. Pelvic Contact plays a short sound as the default anchor enters the DIH root contact region and rearms after separation. The sliders move the attachment point independently. Both sounds are included with EAI.
-
-The appearance catalog and mesh probe results are cached in the local EAI data directory. Opening the page for the first time builds the cache. Later scans reuse unchanged appearances and refresh changed files.
-
-Each contact mode has separate X, Y and Z offsets. X ranges from −5 to +5 cm, and Y and Z range from −10 to +10 cm. X moves sideways, Y moves up or toward the fingertips, and Z moves along the opening or palm normal. The offsets follow the partner’s bones, update live and save on release. Moving a slider shows a green point in the game view. It disappears five seconds after the last adjustment. Pelvic Contact also has a 0–100% impact volume slider.
-
-## Complete EFMI Appearance Mods
-
-Click **Open mod Folder** in the launcher sidebar. Extract each EFMI appearance into its own subfolder and keep its INI, meshes, textures, shaders and other dependencies in their original structure.
-
-```text
-EAI.Launcher.exe
-mod/
-  MyAppearance/
-    mod.ini
-    Meshes/
-    Textures/
-runtime/
-```
-
-When enabled INI files are present, Launch Game also starts the bundled EFMI 1.4.8 / XXMI 1.2.2 loader. EFMI processes the complete appearance through its native INI and rendering pipeline. Show the matching character in the game. Include required shaders or plugins under `mod`, following the appearance author's character, version, and dependency requirements.
-
-The launcher displays the number of discoverable INI files. To disable an appearance, close the game and rename its directory to `DISABLED_originalName`. In-game reload follows EFMI's F10 configuration. Multiple appearances for one character can conflict. The released `mod` folder is initially empty.
-
-## Spawn Character
-
-In the rightmost **Spawn Character** tab, the whitelist groups female and male operators. All are enabled by default. Uncheck unwanted operators and press **Save Whitelist**; only checked operators appear in the spawn and partner selectors.
-
-Connect the game entry and enter a playable scene. Select an operator below and press **Spawn** on the right. The model appears about 2 m ahead and becomes the selected interaction partner. Use **Remove Character** below to clear it. Selecting another operator and spawning replaces the existing model.
-
-Import or calibrate a partner animation, or play a hotkey preset. Dedicated operator parameters take priority; enable **Cross-Character Animation Reuse** for an unsupported operator. Generated models take precedence over same-name squad members. Removing a model stops its animation first. Changing the controlled character or losing the model triggers cleanup.
-
-The menu lists currently known operators. Loading depends on resources available in your client; check the status and diagnostic log if it fails. Different skeletons or proportions may require reimporting or calibration. Spawning is local and does not unlock operators.
-
-## Common Problems and Causes
-
-| Problem | Cause and solution |
-| --- | --- |
-| Panel is missing | Extract the full package and launch with EAI.Launcher.exe. Enter a playable scene and press Num0. Restart the game after updating |
-| Cannot connect | The game is not ready, another camera module occupies the entry, or versions are incompatible; retry in a playable scene, disable other camera modules, and restart |
-| Blender is not found | Choose the folder containing `blender.exe` manually |
-| Import asks you to stop | An animation or calibration preview is active; stop it first |
-| FBX import fails | The skeleton may be unsupported or contain multiple characters; use single-character motion |
-| VMD import fails | It may contain only camera motion or unsupported bone names; use character motion |
-| Distorted motion or character warning | The animation uses a different skeleton/proportions; select the desired character and reimport |
-| Controlled character mismatch | The animation is bound to the other Endministrator; switch or reimport |
-| Feet sink or hands miss contact | Support, placement, or proportions differ; pause and adjust support and the character root |
-| Numpad key does nothing | Num Lock is off, the slot is empty, or the character does not match; check the slot and character prompt |
-| Saved clip is missing from the list | Save Clip As does not add it; import that JSON or use Save Animation |
-| Paired animation has a missing source | Import the referenced animation JSON first |
-| EFMI changes do not appear | The bridge has not been written/reloaded, or the mesh is unsupported |
-
-If the problem persists, provide the EAI version, characters, animation filename, steps, and screenshots. Use Open Log Folder in the launcher's sidebar to find `launch.log` and `host.log`. Native diagnostics are at `native/windows-x64/Interaction.Diagnostics.log`.
-
-To back up settings and animations, copy the entire `%LOCALAPPDATA%\BetterEndfield\Interaction` folder.
-
-## EAI Offline Host
-
-After extracting the ZIP, run the following command in PowerShell to check the EAI host, profile, and command replies. The offline host loads EAI from the same folder and keeps its profile under `EAI-Offline` inside the directory you specify. In-game features use the game host.
-
-```powershell
-@('{"request_id":"workflow","body":{"command":"workflow_get"}}', 'stop') |
-  .\native\windows-x64\EAI.OfflineHost.exe --profile .\host-test
-```
-
-Send one EAI JSON command per line. The host writes JSON replies to standard output and diagnostics to standard error.
-
-## Credits
-
-Breast bone and character calibration data are based on [Sp1cHless’s Secondary-bodyphysics](https://github.com/Sp1cHless/Arknights-Endfield-Plugin-Secondary-bodyphysics).
+Breast skeleton and character presets reference [Secondary-bodyphysics](https://github.com/Sp1cHless/Arknights-Endfield-Plugin-Secondary-bodyphysics).

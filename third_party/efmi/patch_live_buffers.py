@@ -1,4 +1,4 @@
-"""Apply the EAI file-backed buffer extension to the XXMI 1.2.2 sources."""
+"""Apply the EAI file-backed buffer extension to the pinned XXMI sources."""
 import sys
 from pathlib import Path
 
@@ -30,6 +30,7 @@ struct EaiFollowBuffer {
 static EaiFollowBuffer eai_follow_pending;
 static EaiFollowBuffer eai_follow_frame;
 static bool eai_follow_dirty = false;
+static bool eai_follow_reset_pending = false;
 static ULONGLONG eai_follow_frame_generation = 0;
 static volatile LONG64 eai_follow_consumed = 0;
 
@@ -62,6 +63,7 @@ extern "C" __declspec(dllexport) BOOL WINAPI EaiSubmitMeshFollow(
                 eai_follow_pending.bytes.assign(bytes, bytes + size);
             } else {
                 eai_follow_pending.bytes.clear();
+                eai_follow_reset_pending = true;
             }
             eai_follow_pending.filename.swap(path);
             eai_follow_dirty = true;
@@ -82,7 +84,14 @@ void EaiLatchMeshFollow()
 {
     if (!TryAcquireSRWLockExclusive(&eai_follow_lock))
         return;
-    if (eai_follow_dirty) {
+    if (eai_follow_reset_pending) {
+        // Render the neutral mesh before latching any update from the new playback.
+        eai_follow_frame.filename.clear();
+        eai_follow_frame.bytes.clear();
+        ++eai_follow_frame_generation;
+        eai_follow_reset_pending = false;
+        eai_follow_dirty = !eai_follow_pending.bytes.empty();
+    } else if (eai_follow_dirty) {
         eai_follow_frame.filename.swap(eai_follow_pending.filename);
         eai_follow_frame.bytes.swap(eai_follow_pending.bytes);
         ++eai_follow_frame_generation;

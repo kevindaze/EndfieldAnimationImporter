@@ -11,7 +11,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Mesh,name,condition,section,resource,indexRes
 namespace EfmiScanCache {
 namespace fs=std::filesystem;
 using Json=nlohmann::json;
-constexpr int Schema=1;
+constexpr int Schema=2;
 constexpr uintmax_t MaxBytes=16*1024*1024;
 
 inline Json Stamp(const fs::path& file){

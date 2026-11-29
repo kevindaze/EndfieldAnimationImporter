@@ -100,6 +100,19 @@ int main(){
  check(MouthContact::FollowTarget(mouth,probe,false,delta)==MouthContact::FollowGate::Accepted&&
        std::abs(MouthContact::Length(MouthContact::Subtract(MouthContact::Add(probe.tip,delta),probe.base))-length)<.00001f,
        "the tip aims at a distant target without extending the shaft");
+ const MouthContact::Probe ryuNearMouth{{0,0,.231f},{.056f,0,.0369f}};
+ const auto ryuLength=MouthContact::Length(MouthContact::Subtract(ryuNearMouth.tip,ryuNearMouth.base));
+ check(MouthContact::FollowTarget(mouth,ryuNearMouth,false,delta)==MouthContact::FollowGate::Lateral,
+       "the previous depth-locked rule rejects the recorded off-center approach");
+ const auto ryuGate=MouthContact::FollowTarget(mouth,ryuNearMouth,false,delta,true);
+ const auto ryuTip=MouthContact::Add(ryuNearMouth.tip,delta);
+ check(ryuGate==MouthContact::FollowGate::Accepted&&std::abs(ryuTip.x)<.00001f&&
+       std::abs(ryuTip.z-ryuNearMouth.tip.z)>.005f&&
+       std::abs(MouthContact::Length(MouthContact::Subtract(ryuTip,ryuNearMouth.base))-ryuLength)<.00001f,
+       "Ryu can turn toward the opening without locking its previous depth or stretching");
+ const MouthContact::Probe ryuBehind{{0,0,-.24f},{.016f,0,-.03f}};
+ check(MouthContact::FollowTarget(mouth,ryuBehind,false,delta,true)==MouthContact::FollowGate::Behind,
+       "Ryu cannot acquire a rear approach");
  const Vector3 pivot{.04f,.14f,.12f},tip{.04f,.14f,.02f},edge{.06f,.14f,.02f};
  const auto rotation=MouthContact::AimRotation({0,0,-1},{0,-.5f,-1});
  const auto rotatedTip=MouthContact::RotateAround(pivot,rotation,tip);
@@ -139,6 +152,27 @@ int main(){
                     MouthContact::RotateAround({},rotation90,rootVertex))&&
        MouthContact::RootRotationWeight(.31f)>.49f&&MouthContact::RootRotationWeight(.31f)<.51f,
        "attachment seam stays fixed while the transition reaches full rigid rotation");
+ constexpr float ryuSpan=.188866f;
+ check(MouthContact::RootRotationWeight(.0049f/ryuSpan,ryuSpan)==0&&
+       MouthContact::RootRotationWeight(.0051f/ryuSpan,ryuSpan)>0&&
+       MouthContact::RootRotationWeight(.23f,ryuSpan)==1&&MouthContact::RootRotationWeight(.23f)<1,
+       "Ryu fixes the first 5 mm and reaches rigid rotation closer to the root");
+ MouthContact::LipOpening lipOpening;
+ lipOpening.Step(false,true,.02f,.016f);
+ check(!lipOpening.touching&&lipOpening.opening==0,"an expanded exit volume cannot open the mouth");
+ for(int i=0;i<15;++i)lipOpening.Step(true,false,.020f,.016f);
+ check(lipOpening.touching&&lipOpening.opening>.018f,"actual contact opens the mouth");
+ lipOpening.Step(true,false,0,.016f);
+ lipOpening.Step(false,false,0,.016f);
+ check(lipOpening.touching&&lipOpening.requested==.020f&&lipOpening.opening>.018f,
+       "missing measurements and short collision dropouts preserve the opening");
+ for(int i=0;i<12;++i)lipOpening.Step(false,true,0,.016f);
+ check(lipOpening.touching&&lipOpening.requested==.020f,"nearby geometry retains established contact");
+ for(int i=0;i<9;++i)lipOpening.Step(false,false,0,.016f);
+ check(!lipOpening.touching&&lipOpening.opening>0&&lipOpening.opening<.020f,
+       "confirmed separation starts a smooth release");
+ for(int i=0;i<25;++i)lipOpening.Step(false,false,0,.016f);
+ check(lipOpening.opening<.002f,"after separation the mouth returns to its animation");
  check(MouthContact::AttachmentMarkerMs==5000&&
        MouthContact::AttachmentMarkerVisible(5999,6000)&&!MouthContact::AttachmentMarkerVisible(6000,6000),
        "attachment point expires five seconds after its last movement");

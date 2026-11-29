@@ -87,6 +87,18 @@ def main():
         files[path] = ROOT / path
     for name in ('arm_raise_diagnostic.interaction-animation.json', 'arm_rotation_test.interaction-animation.json'):
         files['examples/' + name] = ROOT / 'examples' / name
+    ryu = ROOT / 'mod' / 'Ryu Endmin EFMI'
+    ryu_ini = ryu / 'mod.ini'
+    if not ryu_ini.is_file() or ryu_ini.is_symlink():
+        raise SystemExit('Missing bundled Ryu mod.ini')
+    ryu_assets = [*ryu.glob('Meshes/*.buf'), *ryu.glob('Textures/*.dds')]
+    referenced = re.findall(r'^\s*filename\s*=\s*([^\r\n;]+)', ryu_ini.read_text(encoding='utf-8-sig'), re.MULTILINE)
+    available = {path.relative_to(ryu).as_posix() for path in ryu_assets}
+    missing = {name.strip().replace('\\', '/') for name in referenced} - available
+    if not referenced or missing:
+        raise SystemExit('Incomplete bundled Ryu assets: ' + ', '.join(sorted(missing)))
+    for path in [ryu_ini, *ryu_assets]:
+        files[path.relative_to(ROOT).as_posix()] = path
     for name, path in files.items():
         if path.is_symlink() or not path.is_file():
             raise SystemExit('Missing or symlink runtime file: ' + name)
@@ -100,6 +112,8 @@ def main():
         cwd=ROOT).decode('utf-8').split('\0')
     with zipfile.ZipFile(source_archive, 'x', compression=zipfile.ZIP_DEFLATED) as source:
         for name in sorted(set(source_names) - {''}):
+            if name.startswith('mod/') and name not in files:
+                continue
             path = ROOT / name
             if not path.is_file() or path.is_symlink() or path.suffix.lower() in (
                     '.dll', '.exe', '.pdb', '.log', '.zip', '.fbx', '.blend', '.vmd'):
@@ -108,7 +122,7 @@ def main():
     # Exclusive creation: repeated versions never overwrite earlier artifacts.
     with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('mod/', b'')
-        z.writestr('runtime/efmi/EAI-LiveSidecars.txt', 'XXMI 1.2.2 with EAI Live Buffers\n')
+        z.writestr('runtime/efmi/EAI-LiveSidecars.txt', 'XXMI 1.3.3 with EAI Live Buffers\n')
         for name, path in sorted(files.items()):
             z.write(path, name)
     with zipfile.ZipFile(archive) as z:

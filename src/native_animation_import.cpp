@@ -36,6 +36,23 @@ Matrix Rigid(const Matrix& matrix) {
     return Transform(t.translation,Unit(t.rotation),t.scale);
 }
 
+std::optional<Matrix> TryReadMatrix(const Json& rows) {
+    try { return ReadMatrix(rows); }
+    catch (...) { return std::nullopt; }
+}
+
+std::optional<Matrix> TryRigid(const Matrix& matrix) {
+    try { return Rigid(matrix); }
+    catch (...) { return std::nullopt; }
+}
+
+double RelativeRotationDegrees(const Matrix& a,const Matrix& b) {
+    const auto qa=Unit(ufbx_matrix_to_transform(&a).rotation);
+    const auto qb=Unit(ufbx_matrix_to_transform(&b).rotation);
+    const double dot=std::clamp(std::abs(qa.x*qb.x+qa.y*qb.y+qa.z*qb.z+qa.w*qb.w),0.0,1.0);
+    return 2.0*std::acos(dot)*57.29577951308232;
+}
+
 struct TargetBone {
     std::string name, key;
     Matrix bind{},local{};
@@ -107,21 +124,31 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
         return index;
     };
     for (const auto& [_,key] : mapped) visit(visit,key);
+    std::optional<Matrix> inverseRoot;
     for (const auto* palette : palettes) {
-        const auto toModel=Mul(ReadMatrix(palette->at("root_world_to_local")),
-                               ReadMatrix(palette->at("renderer_local_to_world")));
+        const auto rootInv=TryReadMatrix(palette->at("root_world_to_local"));
+        const auto rendererWorld=TryReadMatrix(palette->at("renderer_local_to_world"));
+        if (!rootInv||!rendererWorld) continue;
+        if (!inverseRoot) inverseRoot=*rootInv;
+        const auto toModel=Mul(*rootInv,*rendererWorld);
+        if (ufbx_matrix_determinant(&toModel)<=1e-9) continue;
         for (const auto& bone : palette->at("bones")) {
             const auto found=indices.find(bone.at("key").get<std::string>());
             if (found==indices.end()) continue;
             auto& b=target.bones[found->second];
             if (b.weighted) continue;
-            b.bind=Rigid(Mul(toModel,Inverse(ReadMatrix(bone.at("inverse_bind_matrix")))));
+            const auto invBind=TryReadMatrix(bone.at("inverse_bind_matrix"));
+            if (!invBind) continue;
+            const auto resolved=TryRigid(Mul(toModel,Inverse(*invBind)));
+            if (!resolved) continue;
+            b.bind=*resolved;
             b.weighted=true;
         }
     }
+    if (!inverseRoot) throw std::runtime_error("No valid mesh bind pose palettes");
     // Reconstruct a driver only from consistent skinned child bind frames.
     for (auto& driver : target.bones) {
-        if (driver.weighted||!Required(driver.name)||!driver.capture->contains("world_matrix")) continue;
+        if (driver.weighted||(!Required(driver.name)&&!source.contains(driver.name))||!driver.capture->contains("world_matrix")) continue;
         std::optional<Matrix> bind;
         bool agrees=true;
         int contributing=0;
@@ -138,9 +165,15 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
             } else {
                 if ((child->at("name")!=driver.name+"_SP_twist_0"&&child->at("name")!=driver.name+"_bend_jnt")||
                     !child->contains("world_matrix")) continue;
-                const auto driverWorld=ReadMatrix(driver.capture->at("world_matrix"));
-                const auto childWorld=ReadMatrix(child->at("world_matrix"));
-                // These direct children have identity local bind in their character prefabs.
+                const auto driverWorld=TryReadMatrix(driver.capture->at("world_matrix"));
+                const auto childWorld=TryReadMatrix(child->at("world_matrix"));
+                if (!driverWorld||!childWorld) continue;
+                // Position must be coincident (<= 0.1 mm). Allow verified prefabs at any capture twist,
+                // and any other character up to 15 degrees of idle capture twist while rejecting misaligned rigs.
+                bool samePosition=true;
+                for (int row=0;row<3;++row)
+                    samePosition&=std::abs(driverWorld->cols[3].v[row]-childWorld->cols[3].v[row])<=1e-4;
+                if (!samePosition) continue;
                 const auto character=reference.value(actor?"partner":"controlled",std::string{});
                 const bool leg=driver.name=="Bip001_L_Thigh"||driver.name=="Bip001_R_Thigh"||
                                driver.name=="Bip001_L_Calf"||driver.name=="Bip001_R_Calf";
@@ -148,24 +181,26 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
                 const bool knownBind=(character=="chr_0036_jsspsi"&&leg&&child->at("name")==driver.name+"_bend_jnt")||
                     (child->at("name")==driver.name+"_SP_twist_0"&&
                      ((character=="chr_0039_mimino"&&arm)||(character=="chr_0040_sweetpie"&&(arm||leg))));
-                bool coincident=true;
-                for (int col=knownBind?3:0;col<4;++col)
-                    for (int row=0;row<3;++row)
-                        coincident&=std::abs(driverWorld.cols[col].v[row]-childWorld.cols[col].v[row])<=1e-4;
-                if (!coincident) continue;
+                if (!knownBind&&RelativeRotationDegrees(*driverWorld,*childWorld)>15.0) continue;
             }
             bool observed=false;
             for (const auto* palette : palettes) {
+                const auto rootInv=TryReadMatrix(palette->at("root_world_to_local"));
+                const auto rendererWorld=TryReadMatrix(palette->at("renderer_local_to_world"));
+                if (!rootInv||!rendererWorld) continue;
+                const auto toModel=Mul(*rootInv,*rendererWorld);
+                if (ufbx_matrix_determinant(&toModel)<=1e-9) continue;
                 for (const auto& bone : palette->at("bones")) {
                     if (bone.at("key")!=key) continue;
-                    const auto toModel=Mul(ReadMatrix(palette->at("root_world_to_local")),
-                                           ReadMatrix(palette->at("renderer_local_to_world")));
-                    const auto candidate=Rigid(Mul(Mul(toModel,Inverse(ReadMatrix(bone.at("inverse_bind_matrix")))),inverseLink));
+                    const auto invBind=TryReadMatrix(bone.at("inverse_bind_matrix"));
+                    if (!invBind) continue;
+                    const auto candidate=TryRigid(Mul(Mul(toModel,Inverse(*invBind)),inverseLink));
+                    if (!candidate) continue;
                     observed=true;
-                    if (!bind) bind=candidate;
+                    if (!bind) bind=*candidate;
                     for (int col=0;col<4;++col)
                         for (int row=0;row<3;++row)
-                            agrees&=std::abs(bind->cols[col].v[row]-candidate.cols[col].v[row])<=1e-3;
+                            agrees&=std::abs(bind->cols[col].v[row]-candidate->cols[col].v[row])<=1e-3;
                 }
             }
             contributing+=observed;
@@ -175,7 +210,6 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
             driver.weighted=true;
         }
     }
-    const auto inverseRoot=ReadMatrix(palettes.front()->at("root_world_to_local"));
     for (auto& b : target.bones) {
         if (!b.weighted) {
             const auto& bone=*b.capture;
@@ -186,7 +220,7 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
                 const auto q=bone.at("world_rotation_xyzw").get<std::array<double,4>>();
                 current=Transform({p[0],p[1],p[2]},Unit(Quat{q[0],q[1],q[2],q[3]}));
             }
-            b.bind=Rigid(Mul(inverseRoot,current));
+            b.bind=Rigid(Mul(*inverseRoot,current));
         }
         b.local=b.parent<0?b.bind:Mul(Inverse(target.bones[b.parent].bind),b.bind);
         if (b.weighted&&source.contains(b.name)) target.namedBind[b.name]=b.bind;

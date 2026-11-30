@@ -56,7 +56,7 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/native_animation_import_tests.py"
       "$<TARGET_FILE:eai_animation_import>" "${CMAKE_CURRENT_BINARY_DIR}")
   endif()
-  foreach(test handshake_motion pose_math runtime_simulation follow_metadata external_models efmi_bridge external_mesh free_camera free_camera_input breast_physics language pose_ownership eml_connection)
+  foreach(test handshake_motion pose_math runtime_simulation follow_metadata external_models efmi_bridge external_mesh free_camera free_camera_input breast_physics ahegao_expression language pose_ownership eml_connection)
     add_executable(${test}_tests src/${test}_tests.cpp)
     target_link_libraries(${test}_tests PRIVATE eai_dependencies)
     if(test STREQUAL "handshake_motion")

@@ -17,6 +17,13 @@ REQUIRED = ['Bip001_Pelvis', 'Bip001_Spine', 'Bip001_Head', 'Bip001_Neck']
 for side in ('L', 'R'):
     REQUIRED += ['Bip001_'+side+'_'+n for n in ('UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot')]
 
+HUMANOID_BONES = set(REQUIRED) | {'Bip001_Spine1', 'Bip001_Spine2'}
+for side in ('L', 'R'):
+    HUMANOID_BONES |= {'Bip001_'+side+'_'+n for n in ('Clavicle', 'Toe0')}
+    for digit in range(5):
+        for joint in range(3):
+            HUMANOID_BONES.add('Bip001_'+side+'_Finger'+str(digit)+(str(joint) if joint else ''))
+
 
 def matrix(value):
     if len(value) != 4 or any(len(row) != 4 for row in value):
@@ -44,15 +51,24 @@ def target_reference(data, actor=1):
     if not palettes:
         raise ValueError('No partner mesh bindposes; connect and refresh skeleton with the new module')
     nodes = {b['key']: b for b in data['bones'] if b['actor'] == actor}
-    # Facial/accessory joints are not part of this body retargeter. Validate
-    # only body joints and their ancestors, not unrelated scaled eyelashes.
+    # Facial/accessory/weapon joints are not part of this body retargeter. Validate
+    # only humanoid body joints, their direct twist/bend helpers, and their ancestors.
     skeletons = {key for key, node in nodes.items() if node['name'] == 'Bip001'}
     primary = skeletons & {f'{actor}|Root[0]/Bip001[0]', f'{actor}|Bip001[0]'}
     if len(primary) > 1:
         raise ValueError('Ambiguous primary skeleton')
     subsidiary = skeletons - primary if primary else set()
-    needed = {key for key, node in nodes.items() if node['name'].startswith('Bip001')
-              and not any(key == branch or key.startswith(branch + '/') for branch in subsidiary)}
+    def in_subsidiary(key):
+        return any(key == branch or key.startswith(branch + '/') for branch in subsidiary)
+    needed = {key for key, node in nodes.items()
+              if not in_subsidiary(key) and node['name'] in HUMANOID_BONES}
+    for key, node in nodes.items():
+        if in_subsidiary(key):
+            continue
+        parent = node.get('parent_key')
+        if parent in needed and (node['name'] in (nodes[parent]['name'] + '_SP_twist_0', nodes[parent]['name'] + '_bend_jnt')
+                                 or 'verified_local_bind' in node):
+            needed.add(key)
     pending = list(needed)
     while pending:
         parent = nodes[pending.pop()].get('parent_key')
@@ -62,12 +78,28 @@ def target_reference(data, actor=1):
     nodes = {key: node for key, node in nodes.items() if key in needed}
     names = {}
     for key, node in nodes.items():
-        if node['name'] in names and node['name'].startswith('Bip001'):
-            raise ValueError('Ambiguous target bone '+node['name'])
-        names[node['name']] = key
+        if node['name'] in HUMANOID_BONES:
+            if node['name'] in names:
+                raise ValueError('Ambiguous target bone '+node['name'])
+            names[node['name']] = key
     palettes.sort(key=lambda p: sum(b['name'] in REQUIRED for b in p['bones']), reverse=True)
+    inverse_root = None
+    valid_palettes = []
+    for palette in palettes:
+        try:
+            root_inv = matrix(palette['root_world_to_local'])
+            renderer_world = matrix(palette['renderer_local_to_world'])
+            to_model = root_inv @ renderer_world
+            if to_model.to_3x3().determinant() <= 1e-9:
+                continue
+        except (KeyError, ValueError):
+            continue
+        if inverse_root is None:
+            inverse_root = root_inv
+        valid_palettes.append((palette, to_model))
+    if inverse_root is None:
+        raise ValueError('No valid partner mesh bindposes; connect and refresh skeleton with the new module')
     model = {}
-    inverse_root = matrix(palettes[0]['root_world_to_local'])
     # Unweighted helper ancestors keep their captured local frame. Weighted
     # joints below always take the authoritative mesh bind pose instead.
     for key, node in nodes.items():
@@ -79,8 +111,7 @@ def target_reference(data, actor=1):
         model[key] = rigid(inverse_root @ current)
     weighted = set()
     bind_samples = {}
-    for palette in palettes:
-        to_model = matrix(palette['root_world_to_local']) @ matrix(palette['renderer_local_to_world'])
+    for palette, to_model in valid_palettes:
         for bone in palette['bones']:
             key = bone['key']
             if key not in nodes:
@@ -89,10 +120,13 @@ def target_reference(data, actor=1):
             candidate_link = node['name'].endswith(('_SP_twist_0', '_bend_jnt')) or 'verified_local_bind' in node
             if key in weighted and not candidate_link:
                 continue  # body palette wins over clothing/accessory palettes
-            bind = matrix(bone['inverse_bind_matrix'])
-            if abs(bind.determinant()) < 1e-12:
-                raise ValueError('Singular inverse bind pose')
-            resolved = rigid(to_model @ bind.inverted())
+            try:
+                bind = matrix(bone['inverse_bind_matrix'])
+                if abs(bind.determinant()) < 1e-12:
+                    continue
+                resolved = rigid(to_model @ bind.inverted())
+            except ValueError:
+                continue
             if candidate_link:
                 bind_samples.setdefault(key, []).append(resolved)
             if key not in weighted:
@@ -103,7 +137,7 @@ def target_reference(data, actor=1):
         node = nodes[key]
         driver = node.get('parent_key')
         parent = nodes.get(driver)
-        if driver in weighted or not parent or parent['name'] not in REQUIRED or 'world_matrix' not in parent:
+        if driver in weighted or not parent or parent['name'] not in HUMANOID_BONES or 'world_matrix' not in parent:
             continue
         link = node.get('verified_local_bind') if parent['name'] == 'Bip001_Pelvis' else None
         if link:
@@ -116,7 +150,10 @@ def target_reference(data, actor=1):
                 continue
             parent_world = matrix(parent['world_matrix'])
             child_world = matrix(node['world_matrix'])
-            # These direct children share their parent's bind frame in the character prefab.
+            if not all(abs(parent_world[r][3] - child_world[r][3]) <= 1e-4 for r in range(3)):
+                continue
+            # Position must be coincident (<= 0.1 mm). Allow verified prefabs at any capture twist,
+            # and any other character up to 15 degrees of idle capture twist while rejecting misaligned rigs.
             character = data.get('partner' if actor else 'controlled')
             name = parent['name']
             leg = name in ('Bip001_L_Thigh', 'Bip001_R_Thigh', 'Bip001_L_Calf', 'Bip001_R_Calf')
@@ -125,9 +162,12 @@ def target_reference(data, actor=1):
                           or (node['name'] == name + '_SP_twist_0' and
                               ((character == 'chr_0039_mimino' and arm)
                                or (character == 'chr_0040_sweetpie' and (arm or leg)))))
-            if not all(abs(parent_world[r][c] - child_world[r][c]) <= 1e-4
-                       for r in range(3) for c in range(3 if known_bind else 0, 4)):
-                continue
+            if not known_bind:
+                qa = parent_world.to_quaternion().normalized()
+                qb = child_world.to_quaternion().normalized()
+                angle_deg = math.degrees(2 * math.acos(min(1.0, abs(qa.dot(qb)))))
+                if angle_deg > 15.0:
+                    continue
             inverse_link = Matrix.Identity(4)
         inferred.setdefault(driver, []).append([rigid(bone @ inverse_link) for bone in bones])
     for driver, links in inferred.items():

@@ -41,7 +41,7 @@ def reference():
                                "renderer_local_to_world":matrix(), "bones":palette}]}
 
 
-def vmd(ik=False):
+def vmd(ik=False, squat=False, zero_quat=False, trailing_padding=0):
     def name(s,size):
         return s.encode("cp932").ljust(size,b"\0")
 
@@ -49,29 +49,40 @@ def vmd(ik=False):
         curve=bytes([20]*8+[107]*8)+bytes(48)
         return name(s,15)+struct.pack("<I7f",frame,*position,*rotation)+curve
 
-    entries = [bone("センター",0,(0,0,0),(0,0,0,1)),
-               bone("センター",30,(2,1,1),(0,0,0,1)),
+    entries = [bone("センター",0,(0,0,0),(0,0,0,0) if zero_quat else (0,0,0,1)),
+               bone("センター",30,(0,-3,0) if squat else (2,1,1),(0,0,0,1)),
                bone("上半身",0,(0,0,0),(0,0,0,1)),
                bone("上半身",30,(0,0,0),(0,0,math.sin(.2),math.cos(.2)))]
     if ik:
         for frame, offset in [(0,(3,10,-6)),(30,(1,7,-7))]:
             entries.append(bone("左足ＩＫ",frame,offset,(0,0,0,1)))
             entries.append(bone("左つま先ＩＫ",frame,(.1,-.4,.2),(0,0,0,1)))
-    return name("Vocaloid Motion Data 0002",30)+name("fixture",20)+struct.pack("<I",len(entries))+b"".join(entries)+bytes(20)
+    return name("Vocaloid Motion Data 0002",30)+name("fixture",20)+struct.pack("<I",len(entries))+b"".join(entries)+bytes(20+trailing_padding)
 
 
-def fbx():
+def fbx(sibling_spine=False):
     ids={name:100+i for i,(name,_,_,_) in enumerate(BONES)}
     positions={name:p for name,_,_,p in BONES}
     models, connections = [], []
+    if sibling_spine:
+        models.append('''Model: 99, "Model::ArmatureRoot", "Null" {
+            Version: 232
+            Properties70: { P: "Lcl Translation", "Lcl Translation", "", "A",0,0,0 }
+        }''')
+        connections.append('C: "OO",99,0')
     for name, source, parent, point in BONES:
-        parent_point=positions.get(parent,(0,0,0))
+        if sibling_spine and name in ("Pelvis", "Spine"):
+            parent_id = 99
+            parent_point = (0, 0, 0)
+        else:
+            parent_id = ids.get(parent, 0)
+            parent_point = positions.get(parent, (0, 0, 0))
         x,y,z=(100*(a-b) for a,b in zip(point,parent_point))
         models.append(f'''Model: {ids[name]}, "Model::{source}", "LimbNode" {{
             Version: 232
             Properties70: {{ P: "Lcl Translation", "Lcl Translation", "", "A",{x},{y},{z} }}
         }}''')
-        connections.append(f'C: "OO",{ids[name]},{ids.get(parent,0)}')
+        connections.append(f'C: "OO",{ids[name]},{parent_id}')
     fragment='''AnimationStack: 500, "AnimStack::Fixture", "" {
         Properties70: {
             P: "LocalStart", "KTime", "Time", "",0
@@ -148,8 +159,27 @@ def main():
                 angle=math.degrees(2*math.acos(min(1,dot)))
                 assert angle<1,(bone,key["time"],angle)
         invoke(worker,root,"測試骨架.fbx",fbx())
+        # Sibling Spine/Pelvis hierarchy under common root (MMD/Maya/Biped FBX style)
+        invoke(worker,root,"sibling-spine.fbx",fbx(sibling_spine=True))
+        # VMD with zero quaternion (0,0,0,0) and trailing 0x00 EOF padding
+        invoke(worker,root,"zero-quat-pad.vmd",vmd(zero_quat=True,trailing_padding=3))
+        # VMD squat without explicit foot IK keys still engages grounded leg IK
+        squat_tracks=invoke(worker,root,"squat-ik.vmd",vmd(squat=True))
+        calf_keys=next(t["keys"] for t in squat_tracks if t["bone"]=="Bip001_L_Calf")
+        q0,q1=calf_keys[0]["rotation"],calf_keys[-1]["rotation"]
+        knee_bend=math.degrees(2*math.acos(min(1,abs(sum(a*b for a,b in zip(q0,q1))))))
+        assert knee_bend>10,("Expected grounded leg IK knee flexion during squat",knee_bend)
         invoke(worker,root,"truncated.vmd",vmd()[:139],False)
         invoke(worker,root,"invalid.fbx",b"not an FBX",False)
+        # Hidden zero-scaled and mirrored secondary SkinnedMeshRenderer palettes must be skipped cleanly
+        with_hidden=reference()
+        zero_mat=[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,1]]
+        mirrored_mat=[[-1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]
+        with_hidden["mesh_bindposes"].append({"actor":1,"root_world_to_local":matrix(),"renderer_local_to_world":zero_mat,"bones":with_hidden["mesh_bindposes"][0]["bones"]})
+        with_hidden["mesh_bindposes"].append({"actor":1,"root_world_to_local":matrix(),"renderer_local_to_world":mirrored_mat,"bones":with_hidden["mesh_bindposes"][0]["bones"]})
+        (root/"reference.json").write_text(json.dumps(with_hidden),encoding="utf-8")
+        invoke(worker,root,"hidden-renderer-vmd.vmd",vmd())
+        invoke(worker,root,"hidden-renderer-fbx.fbx",fbx())
         target=reference()
         driver=next(b for b in target["bones"] if b["key"]=="L_Thigh")
         palette=target["mesh_bindposes"][0]["bones"]
@@ -168,9 +198,18 @@ def main():
         invoke(worker,root,"offset-twist.vmd",vmd(),False)
         twist["name"]=palette[-1]["name"]=driver["name"]+"_bend_jnt"
         twist["world_matrix"]=matrix(*driver["world_position"])
-        angle=math.radians(.1)
+        # Small idle capture twist (0.5 deg) works across any character
+        angle=math.radians(.5)
         for row, values in enumerate(((math.cos(angle),-math.sin(angle)),
                                       (math.sin(angle),math.cos(angle)))):
+            twist["world_matrix"][row][:2]=values
+        target["partner"]="chr_test"
+        (root/"reference.json").write_text(json.dumps(target),encoding="utf-8")
+        invoke(worker,root,"small-twist-any.vmd",vmd(),True)
+        # Large misaligned orientation (45 deg) still fails closed on unverified rigs, passes on verified prefab
+        big_angle=math.radians(45)
+        for row, values in enumerate(((math.cos(big_angle),-math.sin(big_angle)),
+                                      (math.sin(big_angle),math.cos(big_angle)))):
             twist["world_matrix"][row][:2]=values
         for character, expected in (("chr_test",False),("chr_0036_jsspsi",True)):
             target["partner"]=character

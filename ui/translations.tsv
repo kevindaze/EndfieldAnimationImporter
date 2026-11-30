@@ -570,3 +570,20 @@ EFMI 形變權重無效	Invalid EFMI shape weight
 刪除配對動畫	Delete Paired Animation
 刪除配對動畫失敗	Could not delete the paired animation
 已刪除配對動畫	Paired animation deleted
+表情測試	Expression Test
+☑ 啊黑顏（測試）	☑ Ahegao (Test)
+☐ 啊黑顏（測試）	☐ Ahegao (Test)
+啊黑顏（測試）	Ahegao (Test)
+優先級：嘴部吸附 > EAI 表情 > 遊戲預設表情	Priority: Mouth Attachment > EAI Expression > Game Default
+啊黑顏未啟用	Ahegao is off
+等待遊戲更新套用啊黑顏	Waiting for gameplay update to apply Ahegao
+啊黑顏測試已開啟	Ahegao test enabled
+啊黑顏測試已關閉	Ahegao test disabled
+互動角色模型尚未就緒	Partner model is not ready
+找不到角色頭部骨架	Could not find character head bone
+讀取角色臉部骨架失敗	Could not read character facial bones
+角色缺少眼睛或嘴部骨架，無法套用啊黑顏	Character lacks eye or mouth bones for Ahegao
+臉部座標軸無法建立	Could not build facial coordinate frame
+找不到互動角色，請先連接入口並選擇互動角色	Partner not found; connect and select a partner first
+啊黑顏已套用：	Ahegao active: 
+（嘴部吸附優先）	 (Mouth attachment priority)

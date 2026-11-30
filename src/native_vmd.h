@@ -42,8 +42,11 @@ public:
         if (count>bytes_.size()/stride) throw std::runtime_error("Invalid VMD record count");
         return count;
     }
+    bool TrailingPaddingOnly() const {
+        return bytes_.size()<4&&std::all_of(bytes_.begin(),bytes_.end(),[](char c){return c==0;});
+    }
     void SkipRecords(size_t stride) {
-        if (!Empty()) Take(size_t(Count(stride))*stride);
+        if (!Empty()&&!TrailingPaddingOnly()) Take(size_t(Count(stride))*stride);
     }
 };
 
@@ -155,7 +158,11 @@ public:
             if (found==names_.end()) continue;
             if (!std::isfinite(Length(offset))||Length(offset)>100000)
                 throw std::runtime_error("Invalid VMD bone translation");
-            Key key{Reflect(offset),Unit(Quat{-rotation.x,-rotation.y,rotation.z,rotation.w})};
+            if (!std::isfinite(rotation.x)||!std::isfinite(rotation.y)||!std::isfinite(rotation.z)||!std::isfinite(rotation.w))
+                throw std::runtime_error("Invalid rotation quaternion");
+            const double qNormSq=rotation.x*rotation.x+rotation.y*rotation.y+rotation.z*rotation.z+rotation.w*rotation.w;
+            const Quat normalizedRot=qNormSq<1e-12?Quat{0,0,0,1}:Unit(Quat{-rotation.x,-rotation.y,rotation.z,rotation.w});
+            Key key{Reflect(offset),normalizedRot};
             std::memcpy(key.curve.data(),curve.data(),key.curve.size());
             auto& track=keys_[found->second];
             const auto moving=[](const Key& candidate) {
@@ -172,7 +179,7 @@ public:
         input.SkipRecords(61); // cameras
         input.SkipRecords(28); // lighting
         input.SkipRecords(9);  // self-shadow
-        if (!input.Empty()) {
+        if (!input.Empty()&&!input.TrailingPaddingOnly()) {
             const auto frames=input.Count(9);
             for (uint32_t i=0;i<frames;++i) {
                 const auto frame=input.Read<uint32_t>();
@@ -215,12 +222,25 @@ public:
             }
         };
         update();
+        const auto ancestorHasKeys=[&](int idx) {
+            for (int cur=idx;cur>=0;cur=mmdBones[cur].parent)
+                if (!keys_[size_t(cur)].empty()) return true;
+            return false;
+        };
+        const auto chainHasTranslation=[&](int idx) {
+            for (int cur=idx;cur>=0;cur=mmdBones[cur].parent)
+                for (const auto& [_,k] : keys_[size_t(cur)])
+                    if (Length(k.offset)>1e-7) return true;
+            return false;
+        };
         for (size_t i=0;i<std::size(mmdBones);++i) {
             const auto& bone=mmdBones[i];
-            if (bone.effector<0||keys_[i].empty()) continue;
+            if (bone.effector<0) continue;
             const auto& states=switches_[i];
             const auto next=states.upper_bound(uint32_t(frame));
             if (next!=states.begin()&&!std::prev(next)->second) continue;
+            const bool activeGoal=ancestorHasKeys(int(i))||chainHasTranslation(bone.links[1]>=0?bone.links[1]:bone.links[0]);
+            if (!activeGoal) continue;
             const auto goal=world[i].position;
             const auto knee=bone.links[0], hip=bone.links[1], end=bone.effector;
             if (hip<0) {

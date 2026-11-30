@@ -7,8 +7,8 @@
   - 泛化 `_SP_twist_0`／`_bend_jnt` 輔助骨重建：保留 0.1 mm 位置重合檢查與既有三個驗證角色白名單，其餘角色在待機旋轉 `≤ 15°` 時亦可重建，大角度錯位（如 `45°`）仍拒絕；同步支援選配核心骨重建。
   - Blender `retarget_fbx.py` 僅對人形骨架、其直接輔助骨與祖先鏈做剛體與重名驗證，不再被無關的 `Bip001*` 武器／配件／衣服骨誤擋。
   - 匯入主控（actor 0）動畫時不再強制要求場上必須存在唯一互動角色；`WalkBones` 與 `FindBodyHead` 節點上限由 1,200 提升至 4,096；匯入後組合 `clip.id`（`≤ 80`）與 `clip.name`（`≤ 160` bytes）改為先安全截斷 UTF-8 再驗證。
-- 通過 Release 編譯、15 項 CTest（含擴充後的 `native_animation_import` 回歸測試）、Blender 5.2 實跑 `retarget_fbx.target_reference` 測試、MMD／VMD Python 測試、網頁與雙語測試，以及獨立隔離環境的 3.7.10 離線宿主驗證。遊戲內匯入與播放尚未實測。
-- 3.7.9 回退檔已備份於 `artifacts/rollback/3.7.9`（226 檔，排除 `mod/` 與日誌）。因 `EAI.Launcher.exe` 執行中鎖定，部署目錄先維持完整 3.7.9，待關閉啟動器後即可補齊部署 3.7.10。
+- 通過 Release 編譯、15 項 CTest（含擴充後的 `native_animation_import` 回歸測試）、Blender 5.2 實跑 `retarget_fbx.target_reference` 測試、MMD／VMD Python 測試、網頁與雙語測試，以及部署後隔離離線宿主啟動與 SHA-256 核對。遊戲內匯入與播放尚未實測。
+- 3.7.9 回退檔位於 `artifacts/rollback/3.7.9`（226 檔，排除 `mod/` 與日誌）。
 
 ## 3.7.9（2026-12-01）
 

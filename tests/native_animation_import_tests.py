@@ -117,7 +117,8 @@ def invoke(worker, root, name, data, accept=True):
     if accept:
         assert len(result["files"])==1
         clip=json.loads((destination/result["files"][0]).read_bytes())
-        assert clip["target_character"]=="chr_test" and clip["duration"]==1
+        assert clip["target_character"]==json.loads((root/"reference.json").read_text())["partner"]
+        assert clip["duration"]==1
         tracks=clip["actors"][0]["tracks"]
         assert len(tracks)>=16
         pelvis=next(track for track in tracks if track["bone"]=="Bip001_Pelvis")
@@ -165,6 +166,19 @@ def main():
         twist["world_matrix"]=matrix(100,0,0)
         (root/"reference.json").write_text(json.dumps(target),encoding="utf-8")
         invoke(worker,root,"offset-twist.vmd",vmd(),False)
+        twist["name"]=palette[-1]["name"]=driver["name"]+"_bend_jnt"
+        twist["world_matrix"]=matrix(*driver["world_position"])
+        angle=math.radians(.1)
+        for row, values in enumerate(((math.cos(angle),-math.sin(angle)),
+                                      (math.sin(angle),math.cos(angle)))):
+            twist["world_matrix"][row][:2]=values
+        for character, expected in (("chr_test",False),("chr_0036_jsspsi",True)):
+            target["partner"]=character
+            (root/"reference.json").write_text(json.dumps(target),encoding="utf-8")
+            invoke(worker,root,character+".vmd",vmd(),expected)
+        twist["world_matrix"][0][3]+=.01
+        (root/"reference.json").write_text(json.dumps(target),encoding="utf-8")
+        invoke(worker,root,"offset-si-bend.vmd",vmd(),False)
     print("PASS: native VMD and FBX motion, VMD leg and toe IK, Unicode paths and malformed inputs")
 
 

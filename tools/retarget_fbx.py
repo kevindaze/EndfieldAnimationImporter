@@ -116,8 +116,17 @@ def target_reference(data, actor=1):
                 continue
             parent_world = matrix(parent['world_matrix'])
             child_world = matrix(node['world_matrix'])
+            # These direct children share their parent's bind frame in the character prefab.
+            character = data.get('partner' if actor else 'controlled')
+            name = parent['name']
+            leg = name in ('Bip001_L_Thigh', 'Bip001_R_Thigh', 'Bip001_L_Calf', 'Bip001_R_Calf')
+            arm = name in ('Bip001_L_UpperArm', 'Bip001_R_UpperArm')
+            known_bind = ((character == 'chr_0036_jsspsi' and leg and node['name'] == name + '_bend_jnt')
+                          or (node['name'] == name + '_SP_twist_0' and
+                              ((character == 'chr_0039_mimino' and arm)
+                               or (character == 'chr_0040_sweetpie' and (arm or leg)))))
             if not all(abs(parent_world[r][c] - child_world[r][c]) <= 1e-4
-                       for r in range(3) for c in range(4)):
+                       for r in range(3) for c in range(3 if known_bind else 0, 4)):
                 continue
             inverse_link = Matrix.Identity(4)
         inferred.setdefault(driver, []).append([rigid(bone @ inverse_link) for bone in bones])

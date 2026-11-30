@@ -1001,7 +1001,7 @@ BE_Result BE_CALL Initialize(const BE_ThirdPartyHostV1* provided,const char* con
  bool loadedA=handshakeA.Load(moduleFolder/"motions/18.asf",moduleFolder/"motions/18_01.amc");
  bool loadedB=handshakeB.Load(moduleFolder/"motions/19.asf",moduleFolder/"motions/19_01.amc");
  Log(std::string("Handshake source assets: ")+(loadedA&&loadedB?"loaded":"unavailable"));
- Log("EndfieldAnimationImporter 3.7.3 initialized; follow research is read-only; verified preview modes retained");
+ Log("EndfieldAnimationImporter 3.7.8 initialized; follow research is read-only; verified preview modes retained");
  if(!offline){
   cameraDither.retryAt=0;
   cameraDither.reportedMissing=cameraDither.reportedFault=false;

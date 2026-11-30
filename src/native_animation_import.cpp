@@ -140,8 +140,16 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
                     !child->contains("world_matrix")) continue;
                 const auto driverWorld=ReadMatrix(driver.capture->at("world_matrix"));
                 const auto childWorld=ReadMatrix(child->at("world_matrix"));
+                // These direct children have identity local bind in their character prefabs.
+                const auto character=reference.value(actor?"partner":"controlled",std::string{});
+                const bool leg=driver.name=="Bip001_L_Thigh"||driver.name=="Bip001_R_Thigh"||
+                               driver.name=="Bip001_L_Calf"||driver.name=="Bip001_R_Calf";
+                const bool arm=driver.name=="Bip001_L_UpperArm"||driver.name=="Bip001_R_UpperArm";
+                const bool knownBind=(character=="chr_0036_jsspsi"&&leg&&child->at("name")==driver.name+"_bend_jnt")||
+                    (child->at("name")==driver.name+"_SP_twist_0"&&
+                     ((character=="chr_0039_mimino"&&arm)||(character=="chr_0040_sweetpie"&&(arm||leg))));
                 bool coincident=true;
-                for (int col=0;col<4;++col)
+                for (int col=knownBind?3:0;col<4;++col)
                     for (int row=0;row<3;++row)
                         coincident&=std::abs(driverWorld.cols[col].v[row]-childWorld.cols[col].v[row])<=1e-4;
                 if (!coincident) continue;

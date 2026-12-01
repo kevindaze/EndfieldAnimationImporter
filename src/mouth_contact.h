@@ -104,6 +104,16 @@ inline FollowGate FollowPoint(const Probe& probe,Vector3 center,bool engaged){
  return FollowGate::Accepted;
 }
 
+// Test the actual rendered segment against the adjusted entrance, excluding the attraction margin.
+inline bool CrossesPelvicAnchor(const Probe& probe,Vector3 anchor){
+ auto axis=Subtract(probe.tip,probe.base);
+ const float length=Length(axis);
+ if(!Normalize(axis)||!Finite(anchor))return false;
+ const auto offset=Subtract(anchor,probe.base);
+ const float along=Dot(offset,axis);
+ return along>=0.f&&length-along>=.003f&&Length(Subtract(offset,Scale(axis,along)))<=.008f;
+}
+
 struct PelvicApproach {
  FollowGate gate=FollowGate::Invalid;
  float reach=0,length=0;

@@ -215,6 +215,11 @@ int main(){
  check(MouthContact::PelvicAnchor({.10f,0,0},{-.10f,0,0},{0,.18f,0},{0,0,1},pelvisAnchor)&&
        SamePosition(pelvisAnchor,{0,-.048f,.054f}),"the hip cross product cannot send the anchor backward");
  const MouthContact::Probe pelvicProbe{{.03f,-.04f,.11f},{.03f,-.04f,.29f}};
+ check(!MouthContact::CrossesPelvicAnchor(pelvicProbe,{.03f,-.04f,.32f})&&
+       !MouthContact::CrossesPelvicAnchor(pelvicProbe,pelvicProbe.tip)&&
+       MouthContact::CrossesPelvicAnchor(pelvicProbe,{.03f,-.04f,.28f})&&
+       !MouthContact::CrossesPelvicAnchor(pelvicProbe,{.06f,-.04f,.28f}),
+       "pelvic progress requires crossing the entrance within the real shaft length");
  for(const auto offset:{Vector3{.025f,0,.08f},Vector3{.06f,0,0},Vector3{0,0,-.09f},Vector3{0,0,.18f},Vector3{}}){
   const auto target=MouthContact::Add(pelvicProbe.base,offset);
   const auto approach=MouthContact::FollowPelvis(pelvicProbe,target);

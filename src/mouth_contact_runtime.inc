@@ -1,4 +1,5 @@
 struct MouthRuntime {
+ bool insertedDuringPlayback=false;
  MouthContact::Attachment target=MouthContact::Attachment::Off;
  bool wrote=false,rebind=false;
  bool loopRequested=false,loopPlaying=false,rootTouching=false;
@@ -243,6 +244,7 @@ bool PublishMouthFollow(PoseMath::Vector3 pivot,PoseMath::Quaternion rotation){
 }
 
 void ClearMouthBinding(){
+ mouthContact.insertedDuringPlayback=false;
  UpdateMouthAudio(false);
  mouthContact.rootTouching=false;
  ReleaseMouthFollow();
@@ -747,6 +749,7 @@ void ApplyLowerFaceHinge(PoseMath::Vector3 pivot,PoseMath::Quaternion worldDelta
 }
 
 void PumpMouth(float dt){
+ mouthContact.insertedDuringPlayback=false;
  using namespace MouthContact;
  using enum Attachment;
  if(mouthContact.rebind){ClearMouthBinding();mouthContact.attemptedTarget=0;mouthContact.rebind=false;}
@@ -847,6 +850,8 @@ void PumpMouth(float dt){
   }
   const bool published=publish();
   const auto aimedTip=bufferWorld(RotateAround(pivot,mouthContact.followRotation,tip));
+  if(pelvic&&valid&&rendererReady&&audioPlaying)
+   mouthContact.insertedDuringPlayback=CrossesPelvicAnchor({probe.base,published?aimedTip:probe.tip},anchor);
   const float tipGap=valid?MouthContact::Length(Subtract(anchor,aimedTip)):0.f;
   float rootGap=0;
   if(pelvic&&valid&&rendererReady&&ToLocalDelta(x,y,z,Subtract(audioAnchor,probe.base),relative)){
@@ -931,7 +936,9 @@ void PumpMouth(float dt){
   touching=LipBoxContact(mouthContact.lipFrameVertices,mouthContact.triangles,half,mouthContact.contactRayHits);
   if(touching){
    const bool alreadyEntered=mouthContact.lips.HasEntered();
-   inserted=!alreadyEntered&&LipInsertionContact(mouthContact.lipFrameVertices,mouthContact.triangles,contactProbe,half,mouthContact.contactRayHits);
+   const bool inside=LipInsertionContact(mouthContact.lipFrameVertices,mouthContact.triangles,contactProbe,half,mouthContact.contactRayHits);
+   inserted=!alreadyEntered&&inside;
+   mouthContact.insertedDuringPlayback=audioPlaying&&rendererReady&&inside;
    if(inserted||alreadyEntered){
     thickness=ShaftThickness(mouthContact.lipFrameVertices,mouthContact.triangles,contactProbe,mouthContact.sectionHits);
     target=OpeningForThickness(thickness);

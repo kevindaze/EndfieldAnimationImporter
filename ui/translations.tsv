@@ -571,6 +571,85 @@ EFMI 形變權重無效	Invalid EFMI shape weight
 刪除配對動畫失敗	Could not delete the paired animation
 已刪除配對動畫	Paired animation deleted
 表情測試	Expression Test
+表情設定	Expressions
+眼神與眉毛	Eyes and Brows
+眼神姿態：	Gaze Mode: 
+正常	Normal
+翻白眼	Eye Roll Up
+鬥雞眼	Cross-Eye
+阿黑顏（翻白＋鬥雞）	Ahegao (Roll Up + Cross)
+迷離（微垂眼）	Dazed (Half-Down)
+☑ 瞳孔失神縮小	☑ Pupil Shrink
+☐ 瞳孔失神縮小	☐ Pupil Shrink
+瞳孔失神縮小	Pupil Shrink
+☑ 視線鎖定 HOLD	☑ Gaze Lock (HOLD)
+☐ 視線鎖定 HOLD	☐ Gaze Lock (HOLD)
+視線鎖定 HOLD	Gaze Lock (HOLD)
+眼球微顫：	Eyeball Tremor: 
+自動（高潮時）	Auto (Climax)
+困擾眉／下眼瞼：	Worried Brows / Lower Lids: 
+自動（隨眼神）	Auto (Follow Gaze)
+嘴部與舌頭	Mouth and Tongue
+喘息張嘴：	Panting Mouth: 
+微張呼吸	Light Breathing
+高潮張嘴	Climax Open Mouth
+伸出舌頭：	Tongue Out: 
+自動（高潮張嘴時）	Auto (Climax Mouth)
+關閉自由相機	Disable Free Camera
+關閉	Off
+常開	Always On
+原生臉紅測試	Native Blush Test
+臉紅／潮紅：	Blush: 
+微紅	Light Blush
+潮紅	Deep Blush
+臉紅通道索引	Blush Channel Index
+偵測到原生情緒材質數：	Detected Native Emotion Materials: 
+互動連動與重置	Interaction Auto-Link and Reset
+☑ 互動高潮自動連動	☑ Interaction Climax Auto-Link
+☐ 互動高潮自動連動	☐ Interaction Climax Auto-Link
+互動高潮自動連動	Interaction Climax Auto-Link
+重置全部表情	Reset All Expressions
+連動進度：快感 	Auto-Link: Arousal 
+高潮爆發中	Climax Burst
+累積中	Building
+註：原版角色不支援程序化愛心眼，已略過該項。	Note: Procedural heart iris is omitted on vanilla models.
+表情設定未啟用	Expressions are off
+等待遊戲更新套用表情設定	Waiting for gameplay update to apply expressions
+表情設定已開啟	Expressions enabled
+表情設定已關閉	Expressions disabled
+眼神姿態已更新	Gaze mode updated
+瞳孔失神縮小已更新	Pupil shrink updated
+眼球微顫模式已更新	Eyeball tremor updated
+視線鎖定已開啟	Gaze lock enabled
+視線鎖定已關閉	Gaze lock disabled
+困擾眉／下眼瞼已更新	Worried brows / lower lids updated
+喘息張嘴模式已更新	Mouth mode updated
+伸出舌頭模式已更新	Tongue mode updated
+臉紅模式已更新	Blush mode updated
+臉紅通道索引已更新	Blush channel index updated
+臉紅通道：	Blush Channel: 
+臉紅	Blush
+噁心	Disgust
+害羞	Shy
+臉紅通道已更新	Blush channel updated
+預設高潮表情：	Climax Preset: 
+無（預設高潮）	None (Default Climax)
+羞憤忍耐	Reluctant Endurance
+嬌羞愉悅	Playful Bliss
+迷離沉淪	Dazed Ecstasy
+預覽階段：	Preview Stage: 
+階段 1（前段）	Stage 1 (Early)
+階段 2（中段）	Stage 2 (Mid)
+階段 3（高潮）	Stage 3 (Climax)
+階段 	Stage 
+預設高潮表情已更新	Climax preset updated
+預覽階段已更新	Preview stage updated
+互動高潮自動連動已開啟	Interaction climax auto-link enabled
+互動高潮自動連動已關閉	Interaction climax auto-link disabled
+全部表情設定已重置	All expression settings reset
+角色缺少眼睛或嘴部骨架，無法套用表情設定	Character lacks eye or mouth bones for expressions
+表情已套用：	Expression active: 
+（未偵測到原生臉紅材質）	 (No native blush material detected)
 ☑ 啊黑顏（測試）	☑ Ahegao (Test)
 ☐ 啊黑顏（測試）	☐ Ahegao (Test)
 啊黑顏（測試）	Ahegao (Test)
@@ -587,3 +666,98 @@ EFMI 形變權重無效	Invalid EFMI shape weight
 找不到互動角色，請先連接入口並選擇互動角色	Partner not found; connect and select a partner first
 啊黑顏已套用：	Ahegao active: 
 （嘴部吸附優先）	 (Mouth attachment priority)
+表情微調工作台	Expression Tuning Studio
+☑ 啟用工作台即時預覽	☑ Live Studio Preview
+☐ 啟用工作台即時預覽	☐ Live Studio Preview
+儲存工作台 JSON	Save Studio JSON
+另存工作台 JSON	Save Studio JSON As
+另存表情工作台 JSON	Save Expression Studio JSON
+重新載入 JSON	Reload JSON
+編輯槽位：	Edit Slot: 
+1-1 羞憤忍耐 · 階段 1	1-1 Reluctant · Stage 1
+1-2 羞憤忍耐 · 階段 2	1-2 Reluctant · Stage 2
+1-3 羞憤忍耐 · 階段 3	1-3 Reluctant · Stage 3
+2-1 嬌羞愉悅 · 階段 1	2-1 Playful · Stage 1
+2-2 嬌羞愉悅 · 階段 2	2-2 Playful · Stage 2
+2-3 嬌羞愉悅 · 階段 3	2-3 Playful · Stage 3
+3-1 迷離沉淪 · 階段 1	3-1 Dazed · Stage 1
+3-2 迷離沉淪 · 階段 2	3-2 Dazed · Stage 2
+3-3 迷離沉淪 · 階段 3	3-3 Dazed · Stage 3
+複製當前槽位	Copy Current Slot
+貼上至此槽位	Paste Into Slot
+還原此槽預設值	Reset Slot to Default
+當前角色：	Active Character: 
+未選取	None Selected
+SMC 原生＋微雕	SMC Native + Micro-Sculpt
+骨骼空間驅動	Bone-Space Driver
+JSON 路徑：	JSON Path: 
+提示：拖曳滑桿可即時預覽，點擊右側數字可鍵盤直輸精確值。	Tip: Drag sliders to preview live; click right-side numbers to type exact values.
+全域與角色專屬上限	Global & Character Limits
+全域翻白眼上限 (°)	Global Roll-Up Max (°)
+全域鬥雞眼上限 (°)	Global Cross-Eye Max (°)
+全域迷離下看 (°)	Global Dazed Down (°)
+☑ 啟用當前角色專屬修正	☑ Character Override On
+☐ 啟用當前角色專屬修正	☐ Character Override On
+還原此角色自動值	Reset Character Auto
+角色翻白眼上限 (°)	Role Roll-Up Max (°)
+角色鬥雞眼倍率	Role Cross-Eye Scale
+角色上眼瞼下壓倍率	Role Upper-Lid Drop Scale
+角色嘴型幅度倍率	Role Mouth Scale
+眼神、眼瞼與眉毛	Eyes, Eyelids & Brows
+當前槽位	Current Slot
+眼球上翻 (翻白眼)	Eye Roll Up
+眼球內聚 (鬥雞眼)	Eye Cross Inward
+眼球下垂 (迷離)	Eye Dazed Down
+瞳孔與高光縮小	Pupil & Highlight Shrink
+眼球微顫強度	Eye Tremor Intensity
+上眼瞼半閉 (半目)	Upper Eyelid Close
+笑眼／下眼瞼上提	Eye Smile / Lower Lid
+銳利瞇眼 (瞪視)	Sharp Squint (Glare)
+八字困擾眉	Worried Sad Brows
+生氣皺眉	Angry Furrowed Brows
+眉毛整體高低	Brow Vertical Offset
+母音口型 A/I/U/E/O	Vowels A / I / U / E / O
+母音 A（張嘴喘息）	Vowel A (Open Pant)
+母音 I（咬牙露齒）	Vowel I (Clenched Teeth)
+母音 U（嘟嘴小口）	Vowel U (Pursed Small)
+母音 E（咧嘴露虎牙）	Vowel E (Wide Fang)
+母音 O（圓口嬌啼）	Vowel O (Round Moan)
+嘴角與唇齒微雕 (mm)	Mouth & Teeth Micro-Sculpt (mm)
+下唇中段上下 (mm)	Lower Lip Up/Down (mm)
+上唇中段上下 (mm)	Upper Lip Up/Down (mm)
+嘴角上揚／下撇 (mm)	Corner Smile/Frown (mm)
+嘴角寬窄收放 (mm)	Corner Wide/Narrow (mm)
+唇弓圓窄收束	Arch Narrowing
+下唇 V 字收尖 (mm)	Lower Lip V-Taper (mm)
+唇部前後推拉 (mm)	Lips Forward/Back (mm)
+下排牙齒上下 (mm)	Lower Teeth Up/Down (mm)
+下顎張開角度 (°)	Jaw Open Angle (°)
+喘息呼吸起伏	Breathing Amplitude
+舌頭與臉紅設定	Tongue & Blush
+貼唇微吐舌強度	Inner-Lip Tongue
+舌頭前後微調 (mm)	Tongue Fwd/Back (mm)
+舌頭高低微調 (mm)	Tongue Up/Down (mm)
+此槽臉紅通道：	Slot Blush Channel: 
+此槽臉紅濃度	Slot Blush Blend
+此槽臉紅上限	Slot Blush Cap
+工作台即時預覽已開啟	Studio live preview enabled
+工作台即時預覽已關閉	Studio live preview disabled
+表情工作台已儲存至 expression_studio.json	Expression Studio saved to expression_studio.json
+表情工作台儲存失敗	Failed to save Expression Studio
+表情工作台 JSON 已另存	Expression Studio JSON saved as file
+表情工作台另存失敗	Failed to export Expression Studio JSON
+已重新載入 expression_studio.json	Reloaded expression_studio.json
+找不到或無法讀取 expression_studio.json	Could not find or read expression_studio.json
+工作台編輯槽位已切換	Studio edit slot switched
+已複製當前槽位參數	Copied current slot parameters
+已貼上至當前槽位	Pasted into current slot
+此槽位已還原預設值	Reset current slot to default
+此槽臉紅通道已更新	Updated slot blush channel
+請先選擇或連接互動角色	Select or connect a partner first
+已啟用當前角色專屬修正	Enabled character-specific override
+已停用當前角色專屬修正	Disabled character-specific override
+已還原當前角色自動幾何值	Restored character auto-calibrated geometry
+工作台參數即時預覽中（調整完成請按儲存 JSON）	Studio live preview active (click Save JSON when done)
+簡易表情	Basic Expressions
+高潮進度	Climax Progress
+等待進入	Waiting for entry

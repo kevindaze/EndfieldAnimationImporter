@@ -29,6 +29,9 @@ int main(){int errors=0;auto check=[&](bool v,const char* name){if(!v){++errors;
  check(result==0,"playing a static pose does not manufacture continuous shaking");
  auto profiles=nlohmann::json::parse(breastDefaultData);
  for(const auto& [id,right,left]:std::array{
+  std::array{"chr_0017_yvonne","breast_R_01_jnt","breast_L_01_jnt"},
+  std::array{"chr_0027_tangtang","xiong_R_0_skin_jnt","xiong_L_0_skin_jnt"},
+  std::array{"chr_0036_jsspsi","R_breast_01_jnt","L_breast_01_jnt"},
   std::array{"chr_0039_mimino","breast_R_base_a_01_jnt","breast_L_base_a_01_jnt"},
   std::array{"chr_0040_sweetpie","R_breast_01_jnt","L_breast_01_jnt"}
  }){
@@ -36,7 +39,7 @@ int main(){int errors=0;auto check=[&](bool v,const char* name){if(!v){++errors;
         profiles[id]["right"]==right&&profiles[id]["left"]==left,
         "new operator uses the two verified skin bones");
  }
- check(profiles.size()==22,"all 20 upstream and both new character profiles are represented");
+ check(profiles.size()==24,"all 20 upstream and 4 additional character profiles are represented");
  BreastPhysics::DirectionalResponse directional;PoseMath::Vector3 angles{};float peak=0;
  for(int i=0;i<240;++i){angles=directional.Step({0,.04f*std::sin(i/60.f*6.2831853f),0},{},{0,0,.1f},1.f/60,1.8f,.52f,.35f,false);peak=std::max(peak,BreastPhysics::Length(angles));check(std::abs(angles.y)<.00001f&&std::abs(angles.z)<.00001f,"vertical acceleration drives pitch, never sideways yaw");}
  check(peak>.01f,"directional inertia responds to chest acceleration");

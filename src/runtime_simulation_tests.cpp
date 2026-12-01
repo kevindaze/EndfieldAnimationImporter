@@ -32,7 +32,7 @@ void* BE_CALL Invoke(void*,const void* method,void* self,void** args,void** exce
  switch(key){
  case FindCanvases:return &canvasArray;case UiEnabled:return Box(self==&canvasA?canvasAEnabled:canvasBEnabled);case SetUiEnabled:(self==&canvasA?canvasAEnabled:canvasBEnabled)=*static_cast<bool*>(args[0]);return nullptr;case CameraMain:return &camera;case InputRootGroup:return Box(1);case InputGroupEnabled:return Box(gameInputEnabled);case InputToggleAll:gameInputEnabled=*static_cast<bool*>(args[0]);return nullptr;
  case Main:return &entity;case Model:return self==&targetEntity?&targetGo:&go;case ModelGo:return self;
- case Name:return object?&object->name:nullptr;case GoTransform:return self==&targetGo?&targetRoot:&root;
+ case Name:return object?&object->name:nullptr;case GoTransform:return self==&targetGo?&targetRoot:(object&&object!=&go&&!object->children.empty())?object->children[0]:&root;
  case ComponentTransform:return self==&camera?&camera:self==&body?&root:self==&targetBody?&targetRoot:&weaponRoot;
  case Components:return self==&targetGo?&targetArray:&array;case Length:return Box(self==&targetArray?1:2);
  case Item:if(self==&canvasArray)return *static_cast<int*>(args[0])==0?&canvasA:&canvasB;return self==&targetArray?&targetBody:*static_cast<int*>(args[0])==0?&body:&weapon;
@@ -606,6 +606,138 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
  {auto savedPairs=pairedAnimations;auto savedBank=presetBank;auto savedDraft=workflow.draft;auto savedBones=boneTarget;auto savedGrip=gripTarget;auto savedCurrent=gripCurrent;auto savedReuse=partnerAnimationReuse;auto savedName=targetGo.name;auto savedIdentity=selectedIdentity;pairedAnimations={};Presets::Entry base;base.enabled=true;base.target="chr_0004_pelica";base.animation="standing";base.controlledPose="inherit";base.grip.values[0]=1;auto id=pairedAnimations.Create(base,"Runtime pair");auto variant=base;variant.target="chr_0005_chen";variant.grip.values[0]=2;variant.grip.values[21]=3;pairedAnimations.Add(id,variant);workflow.draft=variant;gripTarget=base.grip;ApplyKnownPairOnSourceSelection();Check(workflow.draft.pairId==id&&gripTarget.values[0]==2&&gripTarget.values[21]==3,"manual source selection recognizes existing pair and loads both role parameters");presetBank.slots[0]=base;presetBank.slots[0].pairId=id;workflow.draft.target=variant.target;targetGo.name="chr_0005_chen_postmodel(Clone)#test";partnerAnimationReuse=false;Check(PreparePreset(0)&&selectedIdentity==variant.target&&gripTarget.values[0]==2&&gripTarget.values[21]==3&&BeginPose(armedMode),"actual preset pipeline uses role-specific parameters with reuse disabled");StopPose("paired variant restore",true);partnerAnimationReuse=true;Check(PreparePreset(0)&&selectedIdentity==variant.target&&gripTarget.values[0]==2,"actual preset pipeline keeps role-specific parameters with reuse enabled");workflow.draft.target="chr_0025_ardelia";targetGo.name=savedName;partnerAnimationReuse=false;Check(PreparePreset(0)&&selectedIdentity==base.target&&gripTarget.values[0]==1,"actual preset pipeline falls back to saved original when selected role is unsupported");pairedAnimations=savedPairs;presetBank=savedBank;workflow.draft=savedDraft;boneTarget=savedBones;gripTarget=savedGrip;gripCurrent=savedCurrent;partnerAnimationReuse=savedReuse;targetGo.name=savedName;selectedIdentity=savedIdentity;}
  {Check(FirstFiveCharacters("一二三四五六")=="一二三四五"&&FirstFiveCharacters("abcdef")=="abcde"&&FirstFiveCharacters("🙂甲乙丙丁戊")=="🙂甲乙丙丁","pair naming counts Unicode characters without splitting UTF-8");auto oldLibrary=animationLibrary;auto oldPairs=pairedAnimations;auto mainName=std::make_shared<ImportedAnimation::Clip>();mainName->name="主控動畫名稱測試";auto partnerName=std::make_shared<ImportedAnimation::Clip>();partnerName->name="互動動畫名稱測試";animationLibrary["naming_main"]=mainName;animationLibrary["naming_partner"]=partnerName;Presets::Entry entry;entry.controlledPose="imported";entry.controlledAnimation="clip:naming_main";entry.animation="clip:naming_partner";entry.target="chr_0005_chen";auto expected="主控動畫名x互動動畫名x陳千語";Check(PairName(entry)==expected,"default pair name uses five characters of both display names and readable operator name");pairedAnimations={};auto key=pairedAnimations.Create(entry,entry.animation);auto p=pairedAnimations.Find(key);p->legacyName=true;Check(RepairPairedNames()&&p->name==expected&&p->base.animation==entry.animation,"legacy internal ID names are repaired without changing motion bindings");Check(RenamePaired(key," 自訂配對名稱 ")&&p->name=="自訂配對名稱"&&p->customName,"rename stores trimmed custom display name");Check(!RepairPairedNames()&&p->name=="自訂配對名稱","automatic name repair preserves explicit renames");Check(!pairedAnimations.Rename(key,"   ")&&!pairedAnimations.Rename("unknown","name"),"invalid rename leaves existing pair unchanged");PairedAnimations::Library restored;Check(restored.Read(pairedAnimations.Encode())&&restored.Find(key)->customName&&restored.Find(key)->name=="自訂配對名稱"&&restored.Find(key)->variants.size()==1,"renamed pair persists without changing its ID or variants");auto humanKey=pairedAnimations.Create(entry,"原本的自訂槽位名稱");pairedAnimations.Find(humanKey)->legacyName=true;Check(RepairPairedNames()&&pairedAnimations.Find(humanKey)->name=="原本的自訂槽位名稱","legacy human-readable slot names are preserved");pairedAnimations=oldPairs;animationLibrary=oldLibrary;}
  {auto oldPairs=pairedAnimations;auto oldDraft=workflow.draft;auto oldPendingRole=pendingRoleSelection;auto oldBones=boneTarget;auto oldGrip=gripTarget;auto oldCurrent=gripCurrent;auto oldReuse=partnerAnimationReuse;auto oldMode=controlledPose;auto oldAction=fbxManagerAction;pairedAnimations={};Presets::Entry original;original.enabled=true;original.animation="clip:absolute_test";original.controlledPose="none";original.target="chr_0004_pelica";original.grip.values[0]=1;auto id=pairedAnimations.Create(original,"Keep selected partner");auto supported=original;supported.target="chr_0005_chen";supported.grip.values[0]=2;pairedAnimations.Add(id,supported);workflow.draft.target="chr_0025_ardelia";pendingRoleSelection.clear();partnerAnimationReuse=false;Check(LoadPairedDraft(id)&&workflow.draft.target=="chr_0025_ardelia"&&gripTarget.values[0]==1&&PairedState()["can_add"].get<bool>(),"calibration pair selection retains unsupported partner and loads base parameters with reuse disabled");workflow.draft.target=supported.target;Check(LoadPairedDraft(id)&&workflow.draft.target==supported.target&&gripTarget.values[0]==2,"calibration pair selection retains supported partner and loads dedicated parameters");workflow.draft.target=original.target;pendingRoleSelection="chr_0025_ardelia";Check(LoadPairedDraft(id)&&workflow.draft.target=="chr_0025_ardelia"&&pendingRoleSelection.empty(),"pair selection honors queued role switch without reverting or cancelling preview");workflow.draft.target="chr_0025_ardelia";partnerAnimationReuse=true;Check(LoadPairedDraft(id)&&workflow.draft.target=="chr_0025_ardelia","calibration pair selection retains partner with reuse enabled");pairedAnimations=oldPairs;workflow.draft=oldDraft;pendingRoleSelection=oldPendingRole;boneTarget=oldBones;gripTarget=oldGrip;gripCurrent=oldCurrent;partnerAnimationReuse=oldReuse;controlledPose=oldMode;fbxManagerAction=oldAction;pendingPreview=pendingTimeline=pendingSelectionStop=false;}
+ {
+  // Spawned character with intermediate face_Head container (e.g. chr_0031_mifu) binds, animates expressions without drift, and restores cleanly.
+  auto savedDraft=workflow.draft;auto savedSelected=selectedIdentity;auto savedSpawn=std::move(spawnedCharacter);
+  Object spGo{"chr_0031_mifu_postmodel(Clone)#spawn"},spRoot{"root"},spNeck{"Bip001_Neck"},spHead{"Bip001_Head"},spNub{"Bip001_HeadNub"},spFaceHead{"face_Head"};
+  Object spEyeL{"eyeLfJoint"},spEyeR{"eyeRtJoint"},spLipUp{"lipMupJoint"},spJaw{"jawJoint"};
+  spGo.children={&spRoot};spRoot.children={&spNeck};spNeck.parent=&spRoot;spNeck.children={&spHead};spHead.parent=&spNeck;
+  spHead.children={&spNub,&spFaceHead};spNub.parent=&spHead;spNub.position={-0.193f,0.f,0.f};spFaceHead.parent=&spHead;
+  spFaceHead.children={&spEyeL,&spEyeR,&spLipUp,&spJaw};
+  spEyeL.parent=&spFaceHead;spEyeL.position={-0.046f,0.012f,0.021f};
+  spEyeR.parent=&spFaceHead;spEyeR.position={-0.046f,0.012f,-0.021f};
+  spLipUp.parent=&spFaceHead;spLipUp.position={0.014f,0.078f,0.f};
+  spJaw.parent=&spFaceHead;spJaw.position={-0.009f,0.021f,0.f};
+  spawnedCharacter=SpawnCharacterState{};
+  spawnedCharacter.object=&spGo;
+  spawnedCharacter.identity="chr_0031_mifu";
+  selectedIdentity="chr_0031_mifu";
+  workflow.draft.target="chr_0031_mifu";
+  ahegao=AhegaoRuntime{};
+  ahegao.settings.gazeMode=2; // CrossEye
+  ahegao.settings.mouthMode=2; // Climax open
+  for(int i=0;i<90;++i){RemoveAhegaoLayer();PumpAhegao(1.f/60.f);}
+  Check(ahegao.pins!=nullptr&&ahegao.identity=="chr_0031_mifu"&&ahegao.eyes.size()==2&&Living(ahegao.fallbackJaw.bone),
+        "directly spawned face_Head character binds eyes and jaw");
+  Check(!PoseMath::SameRotation(spEyeL.rotation,{})&&!PoseMath::SameRotation(spEyeR.rotation,{})&&!PoseMath::SameRotation(spJaw.rotation,{}),
+        "spawned face_Head character rotates eyes and jaw during expression playback");
+  const auto steadyEyeL=spEyeL.rotation;
+  // Static spawned character without animator overwriting bones does not accumulate rotation over 120 more frames.
+  ahegao.settings.mouthMode=0; // turn off breathing wave to check pure steady-state eye rotation
+  for(int i=0;i<120;++i){RemoveAhegaoLayer();PumpAhegao(1.f/60.f);}
+  Check(PoseMath::SameRotation(spEyeL.rotation,steadyEyeL),"static spawned character does not accumulate eye rotation across frames");
+  ResetExpressionSettings();
+  for(int i=0;i<240;++i){RemoveAhegaoLayer();PumpAhegao(1.f/30.f);}
+  RemoveAhegaoLayer();
+  Check(!ahegao.pins&&PoseMath::SameRotation(spEyeL.rotation,{})&&PoseMath::SameRotation(spEyeR.rotation,{})&&PoseMath::SameRotation(spJaw.rotation,{}),
+        "disabling expressions restores spawned character bones and releases handles");
+  spawnedCharacter=std::move(savedSpawn);selectedIdentity=savedSelected;workflow.draft=savedDraft;
+ }
+ {
+  // 8-segment lip rig (chr_0040_sweetpie) binds lip*5..8Joint, teeth, chin, and all root TongueMd01..04Joint smoothly without spikes or rotation twist.
+  auto savedDraft=workflow.draft;auto savedSelected=selectedIdentity;auto savedSpawn=std::move(spawnedCharacter);
+  Object swGo{"chr_0040_sweetpie_postmodel(Clone)#spawn"},swRoot{"root"},swNeck{"Bip001_Neck"},swHead{"Bip001_Head"},swNub{"Bip001_HeadNub"},swFace{"face_Head"};
+  Object swEyeL{"eyeLfJoint"},swEyeR{"eyeRtJoint"},swL1{"lipL1Joint"},swR1{"lipR1Joint"},swDn5{"lipLdn5Joint"},swDn8{"lipLdn8Joint"},swMdn{"lipMdnJoint"};
+  Object swUp5{"lipLup5Joint"},swMup{"lipMupJoint"},swToothDn{"faceMdToothDnJoint"},swChin{"faceMdJawDnJoint"},swLine{"lineJoint"};
+  Object swLid3{"eyeLf03Joint"},swLash3{"eyeLf03EyelashJoint"},swIrisSd{"eyeLf03IrisSdJoint"},swRtLid3{"eyeRt03Joint"},swRtChildLash{"eyeRt03EyelashJoint"};
+  Object swTg1{"TongueMd01Joint"},swTg4{"TongueMd04Joint"},swTgChain{"TongueMd05Joint"};
+  swGo.children={&swRoot};swRoot.children={&swNeck};swNeck.parent=&swRoot;swNeck.children={&swHead};swHead.parent=&swNeck;
+  swHead.children={&swNub,&swFace};swNub.parent=&swHead;swNub.position={-0.193f,0.f,0.f};swFace.parent=&swHead;
+  swFace.children={&swEyeL,&swEyeR,&swLid3,&swLash3,&swIrisSd,&swRtLid3,&swL1,&swR1,&swDn5,&swDn8,&swMdn,&swUp5,&swMup,&swToothDn,&swChin,&swLine,&swTg1,&swTg4};
+  for(Object* c:swFace.children)c->parent=&swFace;
+  swRtLid3.children={&swRtChildLash};swRtChildLash.parent=&swRtLid3;swRtChildLash.position={-0.001f,0.002f,0.f};
+  swLid3.position={-0.052f,0.030f,0.025f};swLash3.position={-0.053f,0.032f,0.026f};swIrisSd.position={-0.046f,0.029f,0.025f};swRtLid3.position={-0.052f,0.030f,-0.025f};
+  const auto restLid3=swLid3.position,restLash3=swLash3.position,restIrisSd=swIrisSd.position,restRtChildLash=swRtChildLash.position;
+  swTg4.children={&swTgChain};swTgChain.parent=&swTg4;swTgChain.position={-0.005f,0.f,0.f};
+  swEyeL.position={-0.044f,0.015f,0.0243f};swEyeR.position={-0.044f,0.015f,-0.0243f};
+  swL1.position={0.01302f,0.07085f,0.01509f};swR1.position={0.01302f,0.07085f,-0.01509f};
+  swDn5.position={0.01432f,0.07360f,0.00957f};swDn8.position={0.01520f,0.07630f,0.00222f};swMdn.position={0.01543f,0.07652f,0.f};
+  swUp5.position={0.01215f,0.07632f,0.00875f};swMup.position={0.01220f,0.08079f,0.f};
+  swToothDn.position={0.01512f,0.05983f,0.f};swChin.position={0.04317f,0.06352f,0.f};swLine.position={0.01324f,0.07702f,0.f};
+  swTg1.position={0.00986f,0.03594f,0.f};swTg4.position={0.01214f,0.06409f,0.f};
+  const auto restMdn=swMdn.position,restDn8=swDn8.position,restDn5=swDn5.position,restL1=swL1.position,restMup=swMup.position;
+  const auto restTooth=swToothDn.position,restLine=swLine.position,restTg1=swTg1.position,restTg4=swTg4.position,restTgChain=swTgChain.position;
+  spawnedCharacter=SpawnCharacterState{};spawnedCharacter.object=&swGo;spawnedCharacter.identity="chr_0040_sweetpie";
+  selectedIdentity="chr_0040_sweetpie";workflow.draft.target="chr_0040_sweetpie";
+  ahegao=AhegaoRuntime{};
+  ahegao.settings.mouthMode=2; // Climax open, tongue off first
+  ahegao.settings.tongueMode=0;
+  for(int i=0;i<90;++i){RemoveAhegaoLayer();PumpAhegao(1.f/60.f);}
+  Check(ahegao.calibratedMouth.size()==9&&ahegao.tongues.size()==2,
+        "Sweetpie 8-segment mouth binds all lip/tooth/chin bones and deduplicates chained tongue children");
+  const float dropL1=swL1.position.x-restL1.x,dropDn5=swDn5.position.x-restDn5.x;
+  const float dropDn8=swDn8.position.x-restDn8.x,dropMdn=swMdn.position.x-restMdn.x;
+  Check(dropL1>0.0008f&&dropDn5>dropL1&&dropDn8>dropDn5&&dropMdn>=dropDn8,
+        "Sweetpie lower lip segments 1..5..8..Mdn form a smooth monotonic downward arch without pinned spikes");
+  Check(swMup.position.x<restMup.x&&swToothDn.position.x>restTooth.x+0.003f&&PoseMath::SamePosition(swLine.position,restLine),
+        "upper lip center lifts slightly, lower teeth drop cleanly, and lineJoint stays untouched");
+  Check(swTg4.position.x>restTg4.x+0.002f&&swTg4.position.y<restTg4.y&&PoseMath::SamePosition(swTgChain.position,restTgChain),
+        "with tongue toggle off, oral-cavity tongue drops naturally inside mouth without double-moving child segments");
+  ahegao.settings.tongueMode=2; // Turn on subtle inner-lip tongue
+  for(int i=0;i<90;++i){RemoveAhegaoLayer();PumpAhegao(1.f/60.f);}
+  const float tgFwd=swTg4.position.y-restTg4.y;
+  Check(tgFwd>0.0020f&&tgFwd<0.0050f&&PoseMath::SamePosition(swTg4.position,AhegaoExpression::Add(restTg4,AhegaoExpression::Subtract(swTg1.position,restTg1)))&&
+        PoseMath::SameRotation(swTg4.rotation,{}),
+        "with tongue toggle on, all root tongue segments glide ~3.5mm to inner lower lip with zero rotation twist");
+  // Verify ClimaxPreset 3 (迷離沉淪 Stage 3 -> Img 9) drives upper-eyelid half-close (半目) + iris shadow + upward gaze + V-mouth.
+  ahegao.settings={};ahegao.settings.climaxPreset=3;ahegao.settings.presetStage=3;
+  for(int i=0;i<90;++i){RemoveAhegaoLayer();PumpAhegao(1.f/60.f);}
+  Check(swLid3.position.x>restLid3.x+0.0007f&&swLid3.position.y>restLid3.y&&
+        swLash3.position.x>restLash3.x+0.0007f&&swIrisSd.position.x>restIrisSd.x+0.0003f&&
+        PoseMath::SamePosition(swRtChildLash.position,restRtChildLash),
+        "ClimaxPreset 3 Stage 3 lowers upper eyelid and iris shadow cleanly without double-moving child EyelashJoints");
+  ResetExpressionSettings();
+  for(int i=0;i<240;++i){RemoveAhegaoLayer();PumpAhegao(1.f/30.f);}
+  RemoveAhegaoLayer();
+  Check(!ahegao.pins&&PoseMath::SamePosition(swMdn.position,restMdn)&&PoseMath::SamePosition(swDn5.position,restDn5)&&
+        PoseMath::SamePosition(swToothDn.position,restTooth)&&PoseMath::SamePosition(swTg4.position,restTg4)&&
+        PoseMath::SamePosition(swLid3.position,restLid3)&&PoseMath::SamePosition(swIrisSd.position,restIrisSd),
+        "resetting expressions restores all Sweetpie 8-segment lip, tooth, upper-lid, and tongue bones cleanly");
+  spawnedCharacter=std::move(savedSpawn);selectedIdentity=savedSelected;workflow.draft=savedDraft;
+ }
+ {
+  // Breast physics binds chr_0017_yvonne, falls back from despawned manual target to active partner, and follows pose.targetModel on hotkeys.
+  auto savedBreast=std::move(breast);auto savedHooks=breastHooks;auto savedDraft=workflow.draft;auto savedSelected=selectedIdentity;auto savedSpawn=std::move(spawnedCharacter);
+  Object yvGo{"chr_0017_yvonne_postmodel(Clone)#spawn"},yvRoot{"root"},yvSpine{"Bip001_Spine2"},yvHead{"Bip001_Head"},yvClavL{"Bip001_L_Clavicle"},yvClavR{"Bip001_R_Clavicle"},yvBrL{"breast_L_01_jnt"},yvBrR{"breast_R_01_jnt"};
+  yvGo.children={&yvRoot};yvRoot.children={&yvSpine};yvSpine.parent=&yvRoot;yvSpine.position={0.f,1.1f,0.f};
+  yvSpine.children={&yvHead,&yvClavL,&yvClavR,&yvBrL,&yvBrR};
+  for(Object* c:yvSpine.children)c->parent=&yvSpine;
+  yvHead.position={0.f,1.4f,0.f};yvClavL.position={-0.12f,1.3f,0.f};yvClavR.position={0.12f,1.3f,0.f};
+  yvBrL.position={-0.07f,1.15f,0.09f};yvBrR.position={0.07f,1.15f,0.09f};
+  spawnedCharacter=SpawnCharacterState{};spawnedCharacter.object=&yvGo;spawnedCharacter.identity="chr_0017_yvonne";
+  workflow.draft.target="chr_0017_yvonne";
+  selectedIdentity="chr_0017_yvonne";
+  breast=BreastRuntime{};breastHooks.ready=true;
+  breast.enabled=true;breast.automatic=false;breast.manual="chr_0039_mimino"; // Despawned manual character falls back to active partner
+  for(int i=0;i<60;++i){
+   RemoveBreastLayer();
+   yvSpine.position={0.f,1.1f+0.03f*std::sin(float(i)*0.22f),0.f};
+   PumpBreast(1.f/60.f);
+  }
+  Check(breast.identity=="chr_0017_yvonne"&&breast.outputDegrees>0.2f&&!PoseMath::SameRotation(yvBrR.rotation,{}),
+        "Yvonne binds and jiggles even when manual selection was left on a despawned character");
+  // Also verify automatic mode follows active pose.targetModel even when workflow.draft.target is on another character (hotkey preset).
+  ClearBreast();
+  Check(breast.scanned==0,"clearing an active breast binding resets scan timer so next BeginPose rebinds on frame 1");
+  breast.automatic=true;breast.manual.clear();workflow.draft.target="chr_0025_ardelia";
+  auto savedTargetModel=pose.targetModel;auto savedRevRoot=pose.reverse.root;auto savedRevLease=pose.reverse.lease;auto savedPosePins=std::move(pose.pins);
+  pose.pins=std::make_unique<Pins>();pose.targetModel=&yvGo;pose.reverse.root=&yvRoot;pose.reverse.lease=leases->acquire(&yvRoot,id);
+  PumpBreast(1.f/60.f);
+  Check(breast.identity=="chr_0017_yvonne"&&breast.root==&yvRoot,"automatic breast physics follows active hotkey pose.targetModel when draft.target differs");
+  ClearBreast();leases->release(&yvRoot,id,pose.reverse.lease);
+  pose.pins=std::move(savedPosePins);pose.targetModel=savedTargetModel;pose.reverse.root=savedRevRoot;pose.reverse.lease=savedRevLease;
+  breast=std::move(savedBreast);breastHooks=savedHooks;spawnedCharacter=std::move(savedSpawn);selectedIdentity=savedSelected;workflow.draft=savedDraft;
+ }
  return failures?1:0;
 }
 

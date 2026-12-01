@@ -2,6 +2,15 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const {translateEai}=require('../ui/language-catalog.js');
 assert.equal(translateEai('保存動畫',true),'Save Animation');
 assert.equal(translateEai('標記起點：83.5',true),'Mark Start: 83.5');
+assert.equal(translateEai('臉紅通道：害羞 ▼',true),'Blush Channel: Shy ▼');
+assert.equal(translateEai('預設高潮表情：迷離沉淪 ▼',true),'Climax Preset: Dazed Ecstasy ▼');
+assert.equal(translateEai('羞憤忍耐',true),'Reluctant Endurance');
+assert.equal(translateEai('嬌羞愉悅',true),'Playful Bliss');
+assert.equal(translateEai('預覽階段：階段 2（中段） ▼',true),'Preview Stage: Stage 2 (Mid) ▼');
+assert.equal(translateEai('連動進度：快感 62% · 累積中 · 階段 2／3',true),'Auto-Link: Arousal 62% · Building · Stage 2／3');
+assert.equal(translateEai('噁心',true),'Disgust');
+assert.equal(translateEai('臉紅',true),'Blush');
+assert.equal(translateEai('臉紅／潮紅：微紅',true),'Blush: Light Blush');
 assert.equal(translateEai('保存動畫',false),'保存動畫');
 function parent(skip=false){return {closest(){return skip?{}:null}}}
 const nodes=[{nodeValue:'保存動畫',parentElement:parent()},{nodeValue:'自訂保存動畫',parentElement:parent(true)}];

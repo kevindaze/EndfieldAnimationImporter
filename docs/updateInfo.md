@@ -1,3 +1,11 @@
+## 3.8.1（2026-12-02）
+
+- 修正使用者於 `3.7.10` 遊戲內匯入祀（`chr_0036_jsspsi`）動畫仍回報 `Target partner (chr_0036_jsspsi): Missing humanoid bind bone: Bip001_L_Thigh` 的問題（同步涵蓋 EAI 原生與 Blender 匯入管線）：
+  - 已核實預製體靜態綁定關係的角色（`chr_0011_seraph` 骨盆連結、`chr_0036_jsspsi` 四肢 `*_bend_jnt`、`chr_0039_mimino` 與 `chr_0040_sweetpie` 的 `*_SP_twist_0`）直接由 `AddVerifiedBindLinks` 與匯入端靜態連結重建綁定矩陣，不再以遊戲當下動畫姿勢的世界座標 `0.1 mm`（`1e-4`）位置重合攔截，消除待機／地形 IK 對彎曲輔助骨的微幅位移及大世界座標 `float32` ULP 量化誤差；其餘未列管角色的通用輔助骨改優先以局部空間 `local_position`（`≤ 0.5 mm`）判別。
+  - `CaptureMeshBindposes`、EAI 原生匯入與 Blender `retarget_fbx.py` 排除／降序排列 `Shadow_Proxy`（`*shadowProxy*`／`*hairshadow*`／`*eyeshadow*`）渲染器，讓 `*_body_*_lod0` 權威蒙皮矩陣穩定優先；間接主骨與直接主骨一致，每個輔助子骨皆取最高優先級有效蒙皮 Palette，避免次要布料 LOD 或陰影代理位移否決主體綁定姿勢。
+- 通過 Release 編譯、14 項 CTest 原生測試、擴充後的 `native_animation_import_tests.py`（含祀彎曲骨位移＋`Shadow_Proxy` 與次要布料偏移壓力測試）、36 份角色預製體共 72 次 EAI 原生匯入、Blender 5.2 骨架解析與壓力測試、MMD／VMD 測試、4 組前端與雙語測試，以及部署後 10 項檔案 SHA-256 核對與隔離離線宿主啟動驗證。回報者的遊戲內實機匯入待確認。
+- 3.8.0 回退檔位於 `artifacts/rollback/3.8.0-20261202`（227 檔，排除 `mod/`、快取、個人工作台設定與日誌；保留舊有 `artifacts/rollback/3.8.0` 不覆蓋）。
+
 ## 3.8.0（2026-12-02）
 
 - 對調遊戲內 `EAI面板(Num0)` 與啟動器網頁介面的「外部模型調整」與「自由相機」分頁位置（目前順序：`動畫匯入` → `模組設定` → `外部模型調整` → `表情設定` → `自由相機` → `胸部晃動` → `生成角色`）。

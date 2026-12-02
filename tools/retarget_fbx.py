@@ -82,7 +82,14 @@ def target_reference(data, actor=1):
             if node['name'] in names:
                 raise ValueError('Ambiguous target bone '+node['name'])
             names[node['name']] = key
-    palettes.sort(key=lambda p: sum(b['name'] in REQUIRED for b in p['bones']), reverse=True)
+    def palette_rank(p):
+        lower = str(p.get('renderer', '')).lower()
+        shadow = any(tag in lower for tag in ('shadowproxy', 'shadow_proxy', 'hairshadow', 'eyeshadow'))
+        required = sum(b['name'] in REQUIRED for b in p['bones'])
+        body = '_body_' in lower or lower.startswith('body')
+        lod0 = 'lod0' in lower
+        return (0 if shadow else 1, required, 2 if (body and lod0) else (1 if body else 0), 1 if lod0 else 0, len(p['bones']))
+    palettes.sort(key=palette_rank, reverse=True)
     inverse_root = None
     valid_palettes = []
     for palette in palettes:
@@ -114,12 +121,10 @@ def target_reference(data, actor=1):
     for palette, to_model in valid_palettes:
         for bone in palette['bones']:
             key = bone['key']
-            if key not in nodes:
-                continue
+            if key not in nodes or key in weighted:
+                continue  # authoritative body palette wins over clothing/shadow/LOD palettes
             node = nodes[key]
             candidate_link = node['name'].endswith(('_SP_twist_0', '_bend_jnt')) or 'verified_local_bind' in node
-            if key in weighted and not candidate_link:
-                continue  # body palette wins over clothing/accessory palettes
             try:
                 bind = matrix(bone['inverse_bind_matrix'])
                 if abs(bind.determinant()) < 1e-12:
@@ -128,46 +133,47 @@ def target_reference(data, actor=1):
             except ValueError:
                 continue
             if candidate_link:
-                bind_samples.setdefault(key, []).append(resolved)
-            if key not in weighted:
-                model[key] = resolved
-                weighted.add(key)
+                bind_samples[key] = [resolved]
+            model[key] = resolved
+            weighted.add(key)
     inferred = {}
+    character = data.get('partner' if actor else 'controlled')
     for key, bones in bind_samples.items():
         node = nodes[key]
         driver = node.get('parent_key')
         parent = nodes.get(driver)
-        if driver in weighted or not parent or parent['name'] not in HUMANOID_BONES or 'world_matrix' not in parent:
+        if driver in weighted or not parent or parent['name'] not in HUMANOID_BONES:
             continue
-        link = node.get('verified_local_bind') if parent['name'] == 'Bip001_Pelvis' else None
+        name = parent['name']
+        leg = name in ('Bip001_L_Thigh', 'Bip001_R_Thigh', 'Bip001_L_Calf', 'Bip001_R_Calf')
+        arm = name in ('Bip001_L_UpperArm', 'Bip001_R_UpperArm')
+        known_bind = ((character == 'chr_0036_jsspsi' and leg and node['name'] == name + '_bend_jnt')
+                      or (node['name'] == name + '_SP_twist_0' and
+                          ((character == 'chr_0039_mimino' and arm)
+                           or (character == 'chr_0040_sweetpie' and (arm or leg)))))
+        link = node.get('verified_local_bind')
         if link:
             q = link['rotation_xyzw']
             inverse_link = Matrix.LocRotScale(Vector(link['position']),
                 Quaternion((q[3], q[0], q[1], q[2])).normalized(), None).inverted()
+        elif known_bind:
+            inverse_link = Matrix.Identity(4)
         else:
-            if (node['name'] not in (parent['name'] + '_SP_twist_0', parent['name'] + '_bend_jnt')
-                    or 'world_matrix' not in node):
+            if (node['name'] not in (name + '_SP_twist_0', name + '_bend_jnt')
+                    or 'world_matrix' not in parent or 'world_matrix' not in node):
                 continue
             parent_world = matrix(parent['world_matrix'])
             child_world = matrix(node['world_matrix'])
-            if not all(abs(parent_world[r][3] - child_world[r][3]) <= 1e-4 for r in range(3)):
-                continue
-            # Position must be coincident (<= 0.1 mm). Allow verified prefabs at any capture twist,
-            # and any other character up to 15 degrees of idle capture twist while rejecting misaligned rigs.
-            character = data.get('partner' if actor else 'controlled')
-            name = parent['name']
-            leg = name in ('Bip001_L_Thigh', 'Bip001_R_Thigh', 'Bip001_L_Calf', 'Bip001_R_Calf')
-            arm = name in ('Bip001_L_UpperArm', 'Bip001_R_UpperArm')
-            known_bind = ((character == 'chr_0036_jsspsi' and leg and node['name'] == name + '_bend_jnt')
-                          or (node['name'] == name + '_SP_twist_0' and
-                              ((character == 'chr_0039_mimino' and arm)
-                               or (character == 'chr_0040_sweetpie' and (arm or leg)))))
-            if not known_bind:
-                qa = parent_world.to_quaternion().normalized()
-                qb = child_world.to_quaternion().normalized()
-                angle_deg = math.degrees(2 * math.acos(min(1.0, abs(qa.dot(qb)))))
-                if angle_deg > 15.0:
+            if 'local_position' in node and len(node['local_position']) == 3:
+                if not all(abs(v) <= 5e-4 for v in node['local_position']):
                     continue
+            elif not all(abs(parent_world[r][3] - child_world[r][3]) <= 5e-4 for r in range(3)):
+                continue
+            qa = parent_world.to_quaternion().normalized()
+            qb = child_world.to_quaternion().normalized()
+            angle_deg = math.degrees(2 * math.acos(min(1.0, abs(qa.dot(qb)))))
+            if angle_deg > 15.0:
+                continue
             inverse_link = Matrix.Identity(4)
         inferred.setdefault(driver, []).append([rigid(bone @ inverse_link) for bone in bones])
     for driver, links in inferred.items():

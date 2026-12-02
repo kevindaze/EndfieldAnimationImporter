@@ -65,6 +65,23 @@ struct TargetSkeleton {
     Pose namedBind;
 };
 
+std::tuple<int,int,int,int,size_t> PaletteRank(const Json* palette) {
+    std::string lower;
+    if (const auto r=palette->find("renderer");r!=palette->end()&&r->is_string()) {
+        const auto& raw=r->get_ref<const std::string&>();
+        lower.reserve(raw.size());
+        for (unsigned char c : raw) lower+=char(c>='A'&&c<='Z'?c-'A'+'a':c);
+    }
+    const bool shadow=lower.find("shadowproxy")!=std::string::npos||lower.find("shadow_proxy")!=std::string::npos||
+                      lower.find("hairshadow")!=std::string::npos||lower.find("eyeshadow")!=std::string::npos;
+    int required=0;
+    const auto& bones=palette->at("bones");
+    for (const auto& bone : bones) required+=Required(bone.at("name").get<std::string>());
+    const bool body=lower.find("_body_")!=std::string::npos||lower.starts_with("body");
+    const bool lod0=lower.find("lod0")!=std::string::npos;
+    return {shadow?0:1,required,body&&lod0?2:body?1:0,lod0?1:0,bones.size()};
+}
+
 TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
     if (reference.at("format")!="endfield-skeleton-pose-reference"||reference.at("version")!=1)
         throw std::runtime_error("Unsupported skeleton reference format");
@@ -72,12 +89,7 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
     for (const auto& palette : reference.at("mesh_bindposes"))
         if (palette.at("actor")==actor) palettes.push_back(&palette);
     if (palettes.empty()) throw std::runtime_error("The selected role has no mesh bind poses");
-    const auto score=[](const Json* palette) {
-        int result=0;
-        for (const auto& bone : palette->at("bones")) result+=Required(bone.at("name").get<std::string>());
-        return result;
-    };
-    std::stable_sort(palettes.begin(),palettes.end(),[&](auto a,auto b){return score(a)>score(b);});
+    std::stable_sort(palettes.begin(),palettes.end(),[&](auto a,auto b){return PaletteRank(a)>PaletteRank(b);});
     TargetSkeleton target;
     std::unordered_map<std::string,const Json*> nodes;
     std::map<std::string,std::string> mapped;
@@ -146,42 +158,45 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
         }
     }
     if (!inverseRoot) throw std::runtime_error("No valid mesh bind pose palettes");
-    // Reconstruct a driver only from consistent skinned child bind frames.
+    // Reconstruct an unweighted driver from verified rest links or coincident skinned helper children.
+    const auto character=reference.value(actor?"partner":"controlled",std::string{});
     for (auto& driver : target.bones) {
-        if (driver.weighted||(!Required(driver.name)&&!source.contains(driver.name))||!driver.capture->contains("world_matrix")) continue;
+        if (driver.weighted||(!Required(driver.name)&&!source.contains(driver.name))) continue;
         std::optional<Matrix> bind;
         bool agrees=true;
         int contributing=0;
         for (const auto& [key, child] : nodes) {
             const auto parent=child->find("parent_key");
             if (parent==child->end()||!parent->is_string()||*parent!=driver.key) continue;
+            const auto childName=child->at("name").get<std::string>();
+            const bool leg=driver.name=="Bip001_L_Thigh"||driver.name=="Bip001_R_Thigh"||
+                           driver.name=="Bip001_L_Calf"||driver.name=="Bip001_R_Calf";
+            const bool arm=driver.name=="Bip001_L_UpperArm"||driver.name=="Bip001_R_UpperArm";
+            const bool knownBind=(character=="chr_0036_jsspsi"&&leg&&childName==driver.name+"_bend_jnt")||
+                (childName==driver.name+"_SP_twist_0"&&
+                 ((character=="chr_0039_mimino"&&arm)||(character=="chr_0040_sweetpie"&&(arm||leg))));
             Matrix inverseLink=ufbx_identity_matrix;
-            const bool verified=driver.name=="Bip001_Pelvis"&&child->contains("verified_local_bind");
-            if (verified) {
+            if (child->contains("verified_local_bind")) {
                 const auto& link=child->at("verified_local_bind");
                 const auto p=link.at("position").get<std::array<double,3>>();
                 const auto q=link.at("rotation_xyzw").get<std::array<double,4>>();
                 inverseLink=Inverse(Transform({p[0],p[1],p[2]},Unit(Quat{q[0],q[1],q[2],q[3]})));
-            } else {
-                if ((child->at("name")!=driver.name+"_SP_twist_0"&&child->at("name")!=driver.name+"_bend_jnt")||
-                    !child->contains("world_matrix")) continue;
+            } else if (!knownBind) {
+                if ((childName!=driver.name+"_SP_twist_0"&&childName!=driver.name+"_bend_jnt")||
+                    !driver.capture->contains("world_matrix")||!child->contains("world_matrix")) continue;
                 const auto driverWorld=TryReadMatrix(driver.capture->at("world_matrix"));
                 const auto childWorld=TryReadMatrix(child->at("world_matrix"));
                 if (!driverWorld||!childWorld) continue;
-                // Position must be coincident (<= 0.1 mm). Allow verified prefabs at any capture twist,
-                // and any other character up to 15 degrees of idle capture twist while rejecting misaligned rigs.
+                // Check local_position when available so large world-space float32 coordinates cannot flip ULPs;
+                // fall back to world_matrix delta for minimal fixtures.
                 bool samePosition=true;
-                for (int row=0;row<3;++row)
-                    samePosition&=std::abs(driverWorld->cols[3].v[row]-childWorld->cols[3].v[row])<=1e-4;
-                if (!samePosition) continue;
-                const auto character=reference.value(actor?"partner":"controlled",std::string{});
-                const bool leg=driver.name=="Bip001_L_Thigh"||driver.name=="Bip001_R_Thigh"||
-                               driver.name=="Bip001_L_Calf"||driver.name=="Bip001_R_Calf";
-                const bool arm=driver.name=="Bip001_L_UpperArm"||driver.name=="Bip001_R_UpperArm";
-                const bool knownBind=(character=="chr_0036_jsspsi"&&leg&&child->at("name")==driver.name+"_bend_jnt")||
-                    (child->at("name")==driver.name+"_SP_twist_0"&&
-                     ((character=="chr_0039_mimino"&&arm)||(character=="chr_0040_sweetpie"&&(arm||leg))));
-                if (!knownBind&&RelativeRotationDegrees(*driverWorld,*childWorld)>15.0) continue;
+                if (const auto lp=child->find("local_position");lp!=child->end()&&lp->is_array()&&lp->size()==3) {
+                    for (size_t i=0;i<3;++i) samePosition&=std::abs((*lp)[i].get<double>())<=5e-4;
+                } else {
+                    for (int row=0;row<3;++row)
+                        samePosition&=std::abs(driverWorld->cols[3].v[row]-childWorld->cols[3].v[row])<=5e-4;
+                }
+                if (!samePosition||RelativeRotationDegrees(*driverWorld,*childWorld)>15.0) continue;
             }
             bool observed=false;
             for (const auto* palette : palettes) {
@@ -201,7 +216,9 @@ TargetSkeleton ReadTarget(const Json& reference,int actor,const Pose& source) {
                     for (int col=0;col<4;++col)
                         for (int row=0;row<3;++row)
                             agrees&=std::abs(bind->cols[col].v[row]-candidate->cols[col].v[row])<=1e-3;
+                    break;
                 }
+                if (observed) break; // authoritative highest-ranked body palette wins over secondary/LOD palettes
             }
             contributing+=observed;
         }

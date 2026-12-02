@@ -215,9 +215,25 @@ def main():
             target["partner"]=character
             (root/"reference.json").write_text(json.dumps(target),encoding="utf-8")
             invoke(worker,root,character+".vmd",vmd(),expected)
+        # Animated ribbon bend-joint translation + shifted Shadow_Proxy / secondary cloth palettes must still pass on Si,
+        # while an unverified rig with a 10 mm offset still fails closed.
         twist["world_matrix"][0][3]+=.01
+        twist["local_position"]=[.01,0,0]
+        target["partner"]="chr_test"
         (root/"reference.json").write_text(json.dumps(target),encoding="utf-8")
-        invoke(worker,root,"offset-si-bend.vmd",vmd(),False)
+        invoke(worker,root,"offset-unverified-bend.vmd",vmd(),False)
+        target["partner"]="chr_0036_jsspsi"
+        target["mesh_bindposes"][0]["renderer"]="S_actor_jsspsi_body_01_lod0"
+        shifted_shadow={"actor":1,"renderer":"S_actor_jsspsi_body_01_shadowProxyDesktop",
+                        "root_world_to_local":matrix(),"renderer_local_to_world":matrix(.05,-.02,.03),
+                        "bones":target["mesh_bindposes"][0]["bones"]}
+        shifted_cloth={"actor":1,"renderer":"S_actor_jsspsi_cloth_01_lod2",
+                       "root_world_to_local":matrix(),"renderer_local_to_world":matrix(.02,0,0),
+                       "bones":[b for b in target["mesh_bindposes"][0]["bones"] if b["key"]==twist["key"]]}
+        target["mesh_bindposes"]=[shifted_shadow, target["mesh_bindposes"][0], shifted_cloth]
+        (root/"reference.json").write_text(json.dumps(target),encoding="utf-8")
+        invoke(worker,root,"si-animated-bend-fbx.fbx",fbx(),True)
+        invoke(worker,root,"si-animated-bend-vmd.vmd",vmd(),True)
     print("PASS: native VMD and FBX motion, VMD leg and toe IK, Unicode paths and malformed inputs")
 
 

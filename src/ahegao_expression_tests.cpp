@@ -104,6 +104,9 @@ int main(int argc, char** argv) {
   Settings autoSet{};
   autoSet.autoLink = true;
   BlendWeights aw{};
+  const auto normal=StepExpression(aw,autoSet,false,true,.05f);
+  const auto faster=StepExpression(aw,autoSet,false,true,.05f,nullptr,2.f);
+  CHECK(normal.pleasure>0 && std::abs(faster.pleasure-2.f*normal.pleasure)<.00001f);
   for (int i = 0; i < 300; ++i) aw = StepExpression(aw, autoSet, false, true, 0.05f); // 15s -> reaches climax burst
   CHECK(aw.climax > 0.99f && aw.blush > 0.9f && aw.gazeUp > 0.8f);
   // Wait out 8s burst + 4s idle + 15s decay
@@ -344,7 +347,7 @@ int main(int argc, char** argv) {
    CHECK(w2.sculptedMouth.cornerUpMm > 1.8f && std::abs(w2.sculptedMouth.teethUpMm) < 0.5f);
    p2.presetStage = 2;
    for (int i = 0; i < 90; ++i) w2 = StepExpression(w2, p2, false, false, 1.f / 60.f);
-   CHECK(w2.sculptedMouth.lowerCenterUpMm < -6.0f && w2.sculptedMouth.cornerUpMm > 1.0f);
+   CHECK(std::abs(w2.sculptedMouth.lowerCenterUpMm - GetPresetStageSpec(2, 2).mouth.lowerCenterUpMm) < .05f && w2.sculptedMouth.cornerUpMm > 1.0f);
    p2.presetStage = 3;
    for (int i = 0; i < 90; ++i) w2 = StepExpression(w2, p2, false, false, 1.f / 60.f);
    CHECK(w2.brows > 0.90f && w2.blush > 0.98f);
@@ -427,18 +430,18 @@ int main(int argc, char** argv) {
   CHECK(ClassifySmcBoneCategory("TongueMd01Joint") == SmcBoneCategory::Mouth);
 
   // Verify native SMC + microMouth signatures across all 9 reference stages.
-  const auto r11 = GetPresetStageSpec(1, 1); // Img 1: E-grimace + angry brows
-  const auto r12 = GetPresetStageSpec(1, 2); // Img 2: U+O compact 'o' gasp
+  const auto r11 = GetPresetStageSpec(1, 1); // Img 1: angry brows + downturned micro-sculpted lips
+  const auto r12 = GetPresetStageSpec(1, 2); // Img 2: compact 'o' micro-sculpted gasp
   const auto r13 = GetPresetStageSpec(1, 3); // Img 3: I clenched teeth + downturned grit
-  CHECK(r11.native.mouthE > 0.65f && r11.native.browAngry > 0.80f && r11.microMouth.cornerUpMm < -1.0f);
-  CHECK(r12.native.mouthU > 0.60f && r12.native.mouthO > 0.25f && r12.microMouth.cornerWideMm < -1.2f);
+  CHECK(r11.native.MouthSum() == 0.f && r11.native.browAngry == 0.86f && r11.microMouth.upperCenterUpMm == -0.4f && r11.microMouth.cornerUpMm == -1.4f);
+  CHECK(r12.native.MouthSum() == 0.f && r12.microMouth.lowerCenterUpMm == -4.3f && r12.microMouth.cornerWideMm == -5.1f && r12.microMouth.teethUpMm == -5.3f && r12.microMouth.lowerCenterFwdMm == -1.0f);
   CHECK(r13.native.mouthI > 0.90f && r13.native.eyeAttack > 0.85f && r13.microMouth.cornerUpMm < -1.2f && r13.blush <= 0.50f);
 
   const auto r21 = GetPresetStageSpec(2, 1); // Img 4: 半目 + closed smug cat-smile
   const auto r22 = GetPresetStageSpec(2, 2); // Img 5: cheerful wide A+E open fang
   const auto r23 = GetPresetStageSpec(2, 3); // Img 6: 八字困擾眉 + shy I-grin
   CHECK(r21.native.eyeClose > 0.30f && r21.native.MouthSum() < 0.10f && r21.microMouth.cornerUpMm > 2.2f);
-  CHECK(r22.native.mouthA > 0.75f && r22.native.mouthE > 0.15f && r22.microMouth.cornerUpMm > 1.5f);
+  CHECK(r22.native.mouthA == 0.59f && r22.native.mouthE == 0.15f && r22.microMouth.teethUpMm == -.9f && r22.microMouth.cornerUpMm > 1.5f);
   CHECK(r23.native.browSad > 0.95f && r23.native.mouthI > 0.85f && r23.microMouth.cornerUpMm > 1.0f);
 
   const auto r31 = GetPresetStageSpec(3, 1); // Img 7: 半目 + 迷離 + D-shaped A+E pant
@@ -517,7 +520,7 @@ int main(int argc, char** argv) {
   // Character override + JSON round-trip verification.
   studio.globalMaxRollUpDeg = 7.4f;
   studio.characterOverrides.push_back({"chr_0031_mifu", "弭弗", true, 3.4f, 0.82f, 0.55f, 0.95f});
-  const auto encoded = EncodeStudioJson(studio, "3.8.1");
+  const auto encoded = EncodeStudioJson(studio, "3.9.1");
   StudioState decoded{};
   CHECK(DecodeStudioJson(encoded, decoded));
   CHECK(std::abs(decoded.globalMaxRollUpDeg - 7.4f) < 1e-3f);

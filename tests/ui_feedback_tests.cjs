@@ -102,14 +102,16 @@ for(const target of ['mouth',...Object.values(targets)]){
   offsets[target].push(1.5+axis);
  }
 }
-const volume=document.getElementById('pelvicAudioVolume');
+await click('tabSound');
+const volume=document.getElementById('soundImpact');
 volume.value='42';
+volume.oninput();
 await volume.onchange();
-assert.deepEqual(sent.at(-1),{command:'external_pelvic_tuning',field:'volume',value:42});
-assert.equal(document.getElementById('pelvicAudioVolumeValue').textContent,'42');
+assert.deepEqual(sent.at(-1),{command:'sound_set',impact:42});
+assert.equal(document.getElementById('soundImpactValue').textContent,'42');
 await click('attachmentReset');
 assert.equal(sent.at(-1).command,'attachment_reset');
-assert.equal(document.getElementById('pelvicAudioVolumeValue').textContent,'100');
+assert.equal(document.getElementById('soundImpactValue').textContent,'42');
 assert.equal(document.getElementById('attachment-mouth-xValue').textContent,'0.0');
 assert(!html.includes('配件／網格'));
 assert(html.includes('服裝設定 · 即時預覽'));
@@ -119,7 +121,7 @@ for(const [target,values] of Object.entries(offsets)){
   assert.equal(document.getElementById('attachment-'+target+'-'+field+'Value').textContent,values[axis].toFixed(1));
  }
 }
-assert.equal(document.getElementById('pelvicAudioVolumeValue').textContent,'0');
+assert.equal(document.getElementById('soundImpactValue').textContent,'42');
 
 assert(html.includes('.paired-actions{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)'));
 assert(html.includes('<div class="paired-actions"><select id="pairedSelect" aria-label="已配對動畫"></select><button id="renamePaired">重新命名</button><button id="deletePaired">刪除</button></div>'));

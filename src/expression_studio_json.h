@@ -6,7 +6,7 @@
 
 namespace AhegaoExpression {
 
-inline nlohmann::json EncodeStudioJson(const StudioState& studio, std::string_view versionStr = "3.8.1") {
+inline nlohmann::json EncodeStudioJson(const StudioState& studio, std::string_view versionStr = "3.9.1") {
  using Json = nlohmann::json;
  auto r3 = [](float v) { return std::round(static_cast<double>(v) * 1000.0) / 1000.0; };
 
@@ -128,7 +128,7 @@ inline bool DecodeStudioJson(const nlohmann::json& doc, StudioState& outStudio) 
     }
    }
    if (idx < 0 || idx >= StudioSlotCount) continue;
-   if (idx >= 6 && idx <= 8 && !item.value("modified", false)) continue;
+   if (IsBakedStudioDefaultSlot(idx) && !item.value("modified", false)) continue;
    auto& s = next.slots[static_cast<size_t>(idx)];
    s.modified = item.value("modified", false);
    s.blushChannel = NormalizeBlushChannel(item.value("blush_channel", s.blushChannel));
@@ -172,7 +172,7 @@ inline bool DecodeStudioJson(const nlohmann::json& doc, StudioState& outStudio) 
     s.tongueUpMm = tg->value("up_offset_mm", s.tongueUpMm);
    }
    s.Clamp();
-   if (idx >= 6 && idx <= 8) {
+   if (IsBakedStudioDefaultSlot(idx)) {
     auto builtIn = MakeDefaultStudioSlot(idx);
     builtIn.modified = true;
     if (s == builtIn) s.modified = false;
@@ -184,7 +184,7 @@ inline bool DecodeStudioJson(const nlohmann::json& doc, StudioState& outStudio) 
  return true;
 }
 
-inline bool SaveStudioFile(const std::filesystem::path& path, const StudioState& studio, std::string_view versionStr = "3.8.1") {
+inline bool SaveStudioFile(const std::filesystem::path& path, const StudioState& studio, std::string_view versionStr = "3.9.1") {
  try {
   if (path.empty()) return false;
   if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());

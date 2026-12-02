@@ -360,7 +360,51 @@ inline constexpr StudioSlot DazedDefaults[] = {
   }
 };
 
+inline constexpr bool IsBakedStudioDefaultSlot(int slotIndex) {
+ return slotIndex == 0 || slotIndex == 1 || slotIndex == 4 || (slotIndex >= 6 && slotIndex <= 8);
+}
+
 inline StudioSlot MakeDefaultStudioSlot(int slotIndex) {
+ if (slotIndex == 0) {
+  StudioSlot slot{};
+  slot.blushChannel = 1; slot.blushCap = 0.5f; slot.blush = 0.28f;
+  slot.gazeUp = 0.12f; slot.gazeCross = 0.06f; slot.gazeDown = 0.f;
+  slot.shrink = 0.42f; slot.tremor = 0.f;
+  slot.eyeClose = 0.16f; slot.eyeSmile = 0.12f; slot.eyeAttack = 0.58f;
+  slot.browSad = 0.f; slot.browAngry = 0.86f; slot.browOffset = -0.36f;
+  slot.lowerCenterUpMm = -0.3f; slot.upperCenterUpMm = -0.4f;
+  slot.cornerUpMm = -1.4f; slot.cornerWideMm = -0.6f;
+  slot.archNarrow = 0.f; slot.lowerMidPinchMm = 0.2f;
+  slot.lipsFwdMm = 0.f; slot.teethUpMm = 0.f; slot.jawDeg = 0.f; slot.breathAmp = 0.08f;
+  slot.tongue = 0.f; slot.tongueFwdMm = 0.f; slot.tongueUpMm = 0.f;
+  return slot;
+ }
+ if (slotIndex == 1) {
+  StudioSlot slot{};
+  slot.blushChannel = 1; slot.blushCap = 0.5f; slot.blush = 0.4f;
+  slot.gazeUp = 0.18f; slot.gazeCross = 0.08f; slot.gazeDown = 0.f;
+  slot.shrink = 0.28f; slot.tremor = 0.2f;
+  slot.eyeClose = 0.14f; slot.eyeSmile = 0.08f; slot.eyeAttack = 0.68f;
+  slot.browSad = 0.f; slot.browAngry = 0.95f; slot.browOffset = -0.46f;
+  slot.lowerCenterUpMm = -4.3f; slot.upperCenterUpMm = 1.0f;
+  slot.cornerUpMm = -0.1f; slot.cornerWideMm = -5.1f;
+  slot.archNarrow = -0.04f; slot.lowerMidPinchMm = -2.6f;
+  slot.lipsFwdMm = -1.0f; slot.teethUpMm = -5.3f; slot.jawDeg = -0.5f; slot.breathAmp = 0.f;
+  slot.tongue = 0.f; slot.tongueFwdMm = -0.2f; slot.tongueUpMm = 0.f;
+  return slot;
+ }
+ if (slotIndex == 4) {
+  StudioSlot slot{};
+  slot.blushChannel=0;slot.blushCap=1.f;slot.blush=.74f;
+  slot.gazeUp=.14f;slot.gazeCross=.1f;slot.tremor=.18f;
+  slot.eyeClose=.1f;slot.eyeSmile=.54f;slot.browSad=.48f;slot.browOffset=.22f;
+  slot.mouthA=.59f;slot.mouthE=.15f;
+  slot.lowerCenterUpMm=-.6f;slot.upperCenterUpMm=.2f;slot.cornerUpMm=1.8f;
+  slot.cornerWideMm=2.f;slot.archNarrow=-.7f;slot.lowerMidPinchMm=-1.9f;
+  slot.lipsFwdMm=-1.6f;slot.teethUpMm=-.9f;slot.jawDeg=0.f;slot.breathAmp=.12f;
+  slot.tongue=.12f;
+  return slot;
+ }
  if (slotIndex >= 6 && slotIndex <= 8) return DazedDefaults[slotIndex - 6];
  if (slotIndex >= 0 && slotIndex < 6) {
   const int preset = (slotIndex / 3) + 1;
@@ -384,8 +428,8 @@ inline StudioState MakeDefaultStudioState() {
 }
 
 inline PresetStageSpec BuildSpecFromStudioSlot(const StudioSlot& slot, int slotIndex) {
- // If untouched sculpted slot (0..5), return exact stock GetPresetStageSpec for 100% baseline fidelity.
- if (!slot.modified && slotIndex >= 0 && slotIndex < 6) {
+ // If untouched non-baked sculpted slot, return exact stock SculptedPresetStageSpec for 100% baseline fidelity.
+ if (!slot.modified && !IsBakedStudioDefaultSlot(slotIndex) && slotIndex >= 0 && slotIndex < 6) {
   return SculptedPresetStageSpec((slotIndex / 3) + 1, (slotIndex % 3) + 1);
  }
  PresetStageSpec spec{};
@@ -435,9 +479,9 @@ inline PresetStageSpec BuildSpecFromStudioSlot(const StudioSlot& slot, int slotI
 }
 
 inline PresetStageSpec GetPresetStageSpec(int preset, int stage) {
- if (preset == static_cast<int>(ClimaxPreset::DazedEcstasy)) {
-  const int idx = std::clamp(stage, 1, 3) - 1;
-  return BuildSpecFromStudioSlot(DazedDefaults[idx], 6 + idx);
+ if (preset >= 1 && preset <= 3) {
+  const int idx = (preset - 1) * 3 + (std::clamp(stage, 1, 3) - 1);
+  if (IsBakedStudioDefaultSlot(idx)) return BuildSpecFromStudioSlot(MakeDefaultStudioSlot(idx), idx);
  }
  return SculptedPresetStageSpec(preset, stage);
 }

@@ -340,7 +340,7 @@ void LoadDefaultExpressionStudio() {
 }
 
 bool SaveExpressionStudioToPath(const std::filesystem::path& path) {
- if (!AhegaoExpression::SaveStudioFile(path, ahegao.studio, "3.8.1")) return false;
+ if (!AhegaoExpression::SaveStudioFile(path, ahegao.studio, "3.9.1")) return false;
  ahegao.studio.savedPath = EfmiBridge::Utf8(path);
  Log("Expression Studio saved: " + ahegao.studio.savedPath);
  return true;
@@ -957,7 +957,7 @@ void PumpAhegao(float dt) {
   (ahegao.settings.climaxPreset != 0 && !ahegao.settings.autoLink) ||
   (ahegao.settings.autoLink && (interactionActive || ahegao.weights.pleasure > 0.01f || ahegao.weights.climax > 0.01f));
  ahegao.mouthYielded = wantsMouth && mouthOwned;
- ahegao.weights = AhegaoExpression::StepExpression(ahegao.weights, ahegao.settings, mouthOwned, interactionActive, dt, &ahegao.studio);
+ ahegao.weights = AhegaoExpression::StepExpression(ahegao.weights, ahegao.settings, mouthOwned, interactionActive, dt, &ahegao.studio, animationSpeed/soundSettings.threshold);
 
  if (!ahegao.enabled && !ahegao.weights.AnyActive()) {
   if (ahegao.pins) ClearAhegao();

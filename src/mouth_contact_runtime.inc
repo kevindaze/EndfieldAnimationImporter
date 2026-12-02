@@ -37,8 +37,7 @@ struct MouthRuntime {
  PoseMath::Vector3 pelvicAnchorLocal{};
  MouthContact::AttachmentAxes pelvicAxesLocal{};
  MouthContact::AttachmentOffsets attachmentOffsets{};
- int impactVolume=100,playingVolume=-1;
- ExternalMesh::Bytes impactSource,impactWave;
+ int impactVolume=100; // Legacy pair serialization.
  struct LowerFaceBone {
   void* bone;void* parent;
   PoseMath::Vector3 basePosition{},writtenPosition{};
@@ -79,52 +78,93 @@ void MarkAttachmentWorld(MouthContact::Attachment target,PoseMath::Vector3 point
   attachmentMarker.world=point;
 }
 
-bool PlayContactAudio(const wchar_t* filename,DWORD flags){
- const auto path=moduleFolder/L"audio"/filename;
- if(PlaySoundW(path.c_str(),nullptr,SND_FILENAME|SND_ASYNC|SND_NODEFAULT|flags))return true;
- Log("Contact audio could not start: "+EfmiBridge::Utf8(path.filename()));
- return false;
-}
-
-bool PlayPelvicAudio(){
- if(!mouthContact.impactVolume)return false;
- try{
-  if(mouthContact.playingVolume==mouthContact.impactVolume){
-   if(PlaySoundW(reinterpret_cast<const wchar_t*>(mouthContact.impactWave.data()),nullptr,
-      SND_MEMORY|SND_ASYNC|SND_NODEFAULT))return true;
-  }else{
-   if(mouthContact.impactSource.empty()){
-    const auto path=moduleFolder/L"audio/papaAudio.wav";
-    if(std::filesystem::file_size(path)>2*1024*1024)throw std::runtime_error("Contact audio is too large");
-    mouthContact.impactSource=ExternalMesh::Read(path);
-   }
-   auto adjusted=ContactAudio::WithVolume(mouthContact.impactSource,mouthContact.impactVolume);
-   if(PlaySoundW(reinterpret_cast<const wchar_t*>(adjusted.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT)){
-    // Keep the buffer alive until the next playback replaces it or the module stops.
-    mouthContact.impactWave=std::move(adjusted);
-    mouthContact.playingVolume=mouthContact.impactVolume;
-    return true;
+// Each lane owns its submitted PCM buffer until its source voice is destroyed.
+struct EffectLane {
+ IXAudio2SourceVoice* voice=nullptr;
+ ExternalMesh::Bytes wave;
+ XAUDIO2_BUFFER buffer{};
+ bool started=false;
+ int level=-1;
+ std::filesystem::path file;
+ void Clear(){
+  if(voice){voice->DestroyVoice();voice=nullptr;}
+  wave.clear();file.clear();buffer={};started=false;level=-1;
+ }
+};
+struct InteractionAudio {
+ IXAudio2* engine=nullptr;
+ IXAudio2MasteringVoice* master=nullptr;
+ std::array<EffectLane,5> lanes;
+ bool burst=false;
+ void Stop(int index){
+  auto& lane=lanes[index];
+  if(lane.voice&&lane.started){lane.voice->Stop();lane.started=false;}
+ }
+ void Clear(){
+  for(auto& lane:lanes)lane.Clear();
+  if(master){master->DestroyVoice();master=nullptr;}
+  if(engine){engine->Release();engine=nullptr;}
+  burst=false;
+ }
+ bool Play(int index,const std::filesystem::path& file,int volume,bool loop){
+  auto& lane=lanes[index];
+  if(!volume){Stop(index);return false;}
+  if(lane.file!=file){
+   lane.Clear();lane.file=file;
+   if(!engine&&FAILED(XAudio2Create(&engine)))return false;
+   if(!master&&FAILED(engine->CreateMasteringVoice(&master)))return false;
+   try{lane.wave=ExternalMesh::Read(moduleFolder/L"audio"/file);}
+   catch(const std::exception& e){Log(std::string("Audio read: ")+e.what());return false;}
+   WAVEFORMATEX fmt{WAVE_FORMAT_PCM,2,44100,176400,4,16,0};
+   size_t pos=12;
+   while(pos+8<=lane.wave.size()){
+    const auto size=ExternalMesh::Get<uint32_t>(lane.wave,pos+4);
+    if(size>lane.wave.size()-pos-8)break;
+    if(!std::memcmp(lane.wave.data()+pos,"data",4)){
+     if(FAILED(engine->CreateSourceVoice(&lane.voice,&fmt)))return false;
+     XAUDIO2_BUFFER buffer{};
+     buffer.AudioBytes=size;buffer.pAudioData=lane.wave.data()+pos+8;
+     buffer.Flags=XAUDIO2_END_OF_STREAM;buffer.LoopCount=loop?XAUDIO2_LOOP_INFINITE:0;
+     lane.buffer=buffer;break;
+    }
+    pos+=8+size+(size&1);
    }
   }
- }catch(const std::exception& error){Log(std::string("Pelvic contact audio: ")+error.what());return false;}
- Log("Contact audio could not start: papaAudio.wav");
- return false;
-}
-
-void StopPelvicAudio(){
- if(!mouthContact.impactWave.empty())PlaySoundW(nullptr,nullptr,0);
- mouthContact.impactWave.clear();
- mouthContact.playingVolume=-1;
-}
-
-void UpdateMouthAudio(bool touching){
- if(touching==mouthContact.loopRequested)return;
- mouthContact.loopRequested=touching;
- if(touching)mouthContact.loopPlaying=PlayContactAudio(L"mouthAudio.wav",SND_LOOP);
- else if(mouthContact.loopPlaying){
-  PlaySoundW(nullptr,nullptr,0);
-  mouthContact.loopPlaying=false;
+  if(!lane.voice)return false;
+  if(lane.level!=volume){lane.voice->SetVolume(float(volume)/100.f);lane.level=volume;}
+  if(loop&&lane.started)return true;
+  XAUDIO2_VOICE_STATE state{};lane.voice->GetState(&state,XAUDIO2_VOICE_NOSAMPLESPLAYED);
+  if(!loop||!state.BuffersQueued){
+   lane.voice->Stop();lane.voice->FlushSourceBuffers();
+   if(FAILED(lane.voice->SubmitSourceBuffer(&lane.buffer)))return false;
+  }
+  lane.started=SUCCEEDED(lane.voice->Start());
+  return lane.started;
  }
+} interactionAudio;
+std::filesystem::path VoiceClip(const wchar_t* name){
+ return std::filesystem::path(soundSettings.voice==2?L"deep":L"light")/name;
+}
+bool PlayPelvicAudio(){return interactionAudio.Play(0,L"papaAudio.wav",soundSettings.impact,false);}
+void StopPelvicAudio(){interactionAudio.Clear();}
+void UpdateMouthAudio(bool touching){
+ mouthContact.loopRequested=touching;
+ if(touching){
+  mouthContact.loopPlaying=interactionAudio.Play(1,L"mouthAudio.wav",soundSettings.wet,true);
+  if(soundSettings.voice)interactionAudio.Play(2,VoiceClip(L"oral.wav"),100,true);
+  else interactionAudio.Stop(2);
+ }else{
+  interactionAudio.Stop(1);interactionAudio.Stop(2);mouthContact.loopPlaying=false;
+ }
+}
+void UpdateInteractionVoice(bool playing,bool burst){
+ if(playing&&soundSettings.voice&&mouthContact.target==MouthContact::Attachment::Pelvis&&
+    mouthContact.insertedDuringPlayback&&!burst)interactionAudio.Play(3,VoiceClip(L"moan.wav"),100,true);
+ else interactionAudio.Stop(3);
+ if(playing&&soundSettings.voice&&burst&&!interactionAudio.burst)
+  interactionAudio.Play(4,VoiceClip(L"climax.wav"),100,false);
+ if(!playing||!burst||!soundSettings.voice)interactionAudio.Stop(4);
+ interactionAudio.burst=playing&&burst;
 }
 
 Presets::Json AttachmentOffsetsJson(const MouthContact::AttachmentOffsets& offsets){
@@ -851,7 +891,7 @@ void PumpMouth(float dt){
   const bool published=publish();
   const auto aimedTip=bufferWorld(RotateAround(pivot,mouthContact.followRotation,tip));
   if(pelvic&&valid&&rendererReady&&audioPlaying)
-   mouthContact.insertedDuringPlayback=CrossesPelvicAnchor({probe.base,published?aimedTip:probe.tip},anchor);
+   mouthContact.insertedDuringPlayback=audioPlaying&&CrossesPelvicAnchor({probe.base,published?aimedTip:probe.tip},anchor);
   const float tipGap=valid?MouthContact::Length(Subtract(anchor,aimedTip)):0.f;
   float rootGap=0;
   if(pelvic&&valid&&rendererReady&&ToLocalDelta(x,y,z,Subtract(audioAnchor,probe.base),relative)){

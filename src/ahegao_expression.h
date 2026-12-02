@@ -563,7 +563,7 @@ inline BlendWeights StepExpression(
  bool mouthAttachmentActive,
  bool interactionActive,
  float dt,
- const StudioState* studio = nullptr) {
+ const StudioState* studio = nullptr, float accumulationScale = 1.f) {
  settings.Clamp();
  const float clampedDt = (std::isfinite(dt) && dt > 0.f) ? std::min(dt, 0.05f) : 0.f;
  current.clock = std::fmod(current.clock + clampedDt, 3600.f);
@@ -571,14 +571,17 @@ inline BlendWeights StepExpression(
  auto resolveStageSpec = [&](int preset, int stage, float& outTgFwd, float& outTgUp) -> PresetStageSpec {
   outTgFwd = 0.f;
   outTgUp = 0.f;
-  if (studio) {
-   if (preset >= 1 && preset <= 3) {
-    const int idx = (preset - 1) * 3 + (std::clamp(stage, 1, 3) - 1);
+  if (preset >= 1 && preset <= 3) {
+   const int idx = (preset - 1) * 3 + (std::clamp(stage, 1, 3) - 1);
+   if (studio) {
     const auto& sl = studio->slots[static_cast<size_t>(idx)];
     outTgFwd = sl.tongueFwdMm;
     outTgUp = sl.tongueUpMm;
     return BuildSpecFromStudioSlot(sl, idx);
    }
+   const auto sl = MakeDefaultStudioSlot(idx);
+   outTgFwd = sl.tongueFwdMm;
+   outTgUp = sl.tongueUpMm;
   }
   return GetPresetStageSpec(preset, stage);
  };
@@ -656,7 +659,7 @@ inline BlendWeights StepExpression(
   } else if (interactionActive) {
    current.idle = 0.f;
    // Accumulate 0 -> 100% over ~12.5s of active interaction/contact.
-   current.pleasure = std::min(1.f, current.pleasure + clampedDt * 0.08f);
+   current.pleasure = std::min(1.f, current.pleasure + clampedDt * 0.08f * accumulationScale);
    if (current.pleasure >= 1.f) {
     current.pleasure = 1.f;
     current.burstLeft = 8.0f;

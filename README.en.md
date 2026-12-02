@@ -54,17 +54,28 @@ EAI bundles EFMI and the Ryu appearance for the male Endministrator. Start the g
 Switch to the male Endministrator and enable Ryu or another EFMI appearance that supports contact. Enable one at a time. Contact settings are saved per paired animation and partner.
 
 1. Select the paired animation and partner. Open **Settings → Attachment Settings**, choose a contact mode, and play the animation to preview it.
-2. Use the XYZ sliders to adjust position and depth while watching the green marker. Pelvic Contact also provides a volume slider. Click **Reset Attachment Settings** to reset contact for the current appearance and partner only.
+2. Use the XYZ sliders to adjust position and depth while watching the green marker. Click **Reset Attachment Settings** to reset contact for the current appearance and partner only.
 3. For a new pair, click **Save Paired Animation**. For an existing pair, click **Add Support for Current Partner** or **Update Current Partner Parameters** to save.
 
 ## Expression settings
 
-1. Open **Expression Settings → Interaction Auto-Link and Reset** and choose a **Climax Preset** (**Interaction Climax Auto-Link** starts enabled with **Dazed Ecstasy** selected).
-2. Play a paired animation to display the progress bar at the bottom of the screen and advance through all three stages. When **Mouth Contact** or **Pelvic Contact** is active, progress builds only while insertion is detected and pauses when separated or paused.
-3. Uncheck **Interaction Climax Auto-Link** to inspect stages 1–3 individually with **Preview Stage**. Click **Reset All Expressions** to turn off manual channels and auto-link.
+Under **Expression Settings**, choose a **Climax Preset** and enable **Interaction Climax Auto-Link**. Play a paired animation with **Mouth Contact** or **Pelvic Contact** enabled. The expression advances through its stages as insertion builds progress. To inspect one stage, turn off auto-link and choose a **Preview Stage**.
 
-- **Basic Expressions** — Expand **Basic Expressions** to configure **Eyes & Brows** (including **Pupil Shrink** and **Gaze Lock HOLD**), **Mouth & Tongue**, and **Native Blush Test**. When **Mouth Contact** enters tracking or contact, it takes priority over mouth and tongue expressions.
-- **Expression Tuning Studio (Num0 Panel)** — Expand **Expression Tuning Studio** at the bottom of the in-game Num0 panel and pick a slot (`1-1` through `3-3`) under **Edit Slot**. Drag sliders or click their right-side values to fine-tune eyes, brows, vowels, mouth micro-sculpting, tongue, and blush, or copy/paste and **Reset Slot to Default**. Open **Global & Character Limits** and enable **Character Override On** to set per-character eye and mouth limits. Click **Save Studio JSON** to write `expression_studio.json` in the module root (loaded automatically on launch), or **Save Studio JSON As** to export a backup.
+Open **Basic Expressions** to adjust the eyes, mouth, or blush manually. Turn off **Mouth Contact** when previewing a mouth shape.
+
+### Edit and save an expression
+
+1. Press **Num0** and expand **Expression Settings → Expression Tuning Studio**. Choose the expression and stage under **Edit Slot**, then enable **Live Studio Preview**.
+2. Drag a slider or click its number to enter a value. To adjust eye or mouth limits for just the current character, open **Global & Character Limits** and enable **Character Override On**.
+3. Click **Save Studio JSON** to keep your changes for the next launch. Turn off live preview to return to animation playback.
+
+To restore the current stage, click **Reset Slot to Default**, then **Save Studio JSON**. To back up the entire studio, click **Save Studio JSON As**.
+
+## Sound and playback speed
+
+Open **Sound Settings** to adjust impact and wet sound volumes and choose a voice for all pairs. Select **Off** to keep only the contact effects.
+
+During playback, press ↑ or ↓ to change speed by 0.1× (0.5–2×). The gauge shows the current speed on its right. Faster playback builds progress faster. Raise **Climax threshold** under **Expression Settings** to take longer to reach climax.
 
 ## Use Free Camera
 

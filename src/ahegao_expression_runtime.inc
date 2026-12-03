@@ -340,7 +340,7 @@ void LoadDefaultExpressionStudio() {
 }
 
 bool SaveExpressionStudioToPath(const std::filesystem::path& path) {
- if (!AhegaoExpression::SaveStudioFile(path, ahegao.studio, "3.9.4")) return false;
+ if (!AhegaoExpression::SaveStudioFile(path, ahegao.studio, "3.9.5")) return false;
  ahegao.studio.savedPath = EfmiBridge::Utf8(path);
  Log("Expression Studio saved: " + ahegao.studio.savedPath);
  return true;

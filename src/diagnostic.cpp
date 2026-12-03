@@ -1043,7 +1043,7 @@ BE_Result BE_CALL Initialize(const BE_ThirdPartyHostV1* provided,const char* con
  bool loadedA=handshakeA.Load(moduleFolder/"motions/18.asf",moduleFolder/"motions/18_01.amc");
  bool loadedB=handshakeB.Load(moduleFolder/"motions/19.asf",moduleFolder/"motions/19_01.amc");
  Log(std::string("Handshake source assets: ")+(loadedA&&loadedB?"loaded":"unavailable"));
- Log("EndfieldAnimationImporter 3.9.4 initialized; follow research is read-only; verified preview modes retained");
+ Log("EndfieldAnimationImporter 3.9.5 initialized; follow research is read-only; verified preview modes retained");
  if(!offline){
   cameraDither.retryAt=0;
   cameraDither.reportedMissing=cameraDither.reportedFault=false;
@@ -1480,11 +1480,12 @@ BE_Result BE_CALL Message(const char* request,const char* body){
    const auto path=settings.parent_path()/L"ui-language.txt";
    if(command=="ui_language_set"){
     const auto language=payload.at("language").get<std::string>();
-    if(language!="en"&&language!="zh-TW")return host->reply(host->context,request,BE_Result_InvalidArgument,"{}");
-    if(!UiLanguagePreference::Save(path,language=="en"))return host->reply(host->context,request,BE_Result_NotReady,"{}");
+    const auto selected=UiLanguagePreference::Parse(language);
+    if(!selected)return host->reply(host->context,request,BE_Result_InvalidArgument,"{}");
+    if(!UiLanguagePreference::Save(path,*selected))return host->reply(host->context,request,BE_Result_NotReady,"{}");
    }
    const auto saved=UiLanguagePreference::Load(path);
-   auto reply=Presets::Json{{"language",saved?(*saved?"en":"zh-TW"):""}}.dump();
+   auto reply=Presets::Json{{"language",saved?UiLanguagePreference::Code(*saved):""}}.dump();
    return host->reply(host->context,request,BE_Result_Ok,reply.c_str());
   }
   if(command=="animation_import_engine"){

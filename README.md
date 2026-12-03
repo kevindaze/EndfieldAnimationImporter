@@ -1,6 +1,6 @@
 # EndfieldAnimationImporter 使用手冊
 
-繁體中文 | [English](README.en.md)
+繁體中文 | [English](README.en.md) | [日本語](README.ja.md)
 
 ## 啟動遊戲
 

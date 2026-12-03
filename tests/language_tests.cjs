@@ -25,4 +25,9 @@ selector.value='en';onChange();nodes[0].nodeValue='標記起點：89.0';callback
 callback();assert.equal(nodes[0].nodeValue,'Mark Start: 89.0');
 selector.value='zh-TW';onChange();assert.equal(nodes[0].nodeValue,'標記起點：89.0');
 assert.equal(document.documentElement.lang,'zh-TW');
-console.log('PASS: English/Chinese, persistence, dynamic updates, round-trip text/attributes, protected names');
+selector.value='ja';onChange();
+assert.equal(document.documentElement.lang,'ja');assert.equal(stored,'ja');
+assert.equal(input.attrs.placeholder,'ボーン名を検索');assert.equal(nodes[1].nodeValue,'自訂保存動畫');
+nodes[0].nodeValue='保存動畫';callback();assert.equal(nodes[0].nodeValue,'アニメーションを保存');
+selector.value='en';onChange();assert.equal(nodes[0].nodeValue,'Save Animation');
+console.log('PASS: Japanese/English/Chinese, persistence, dynamic updates, round-trip text/attributes, protected names');

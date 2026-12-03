@@ -15,23 +15,23 @@ struct LauncherWindow {
  std::wstring messages,hostLog;
  explicit LauncherWindow(Launcher& value):model(value){}
  ~LauncherWindow(){DeleteObject(background);DeleteObject(panel);DeleteObject(regular);DeleteObject(heading);DeleteObject(brand);}
- const wchar_t* Tr(const wchar_t* zh,const wchar_t* en)const{return model.english?en:zh;}
+ const wchar_t* Tr(const wchar_t* zh,const wchar_t* en,const wchar_t* ja)const{return model.locale==Locale::Japanese?ja:model.locale==Locale::English?en:zh;}
  const wchar_t* StatusText()const{
   switch(status){
-  case Status::Launching:return Tr(L"啟動中",L"Launching");
-  case Status::Loaded:return Tr(L"宿主已載入",L"Host loaded");
-  case Status::LaunchFailed:return Tr(L"啟動失敗",L"Launch failed");
-  case Status::Error:return Tr(L"操作失敗",L"Operation failed");
-  default:return Tr(L"準備就緒",L"Ready");
+  case Status::Launching:return Tr(L"啟動中",L"Launching",L"起動中");
+  case Status::Loaded:return Tr(L"宿主已載入",L"Host loaded",L"ホスト読み込み完了");
+  case Status::LaunchFailed:return Tr(L"啟動失敗",L"Launch failed",L"起動失敗");
+  case Status::Error:return Tr(L"操作失敗",L"Operation failed",L"操作失敗");
+  default:return Tr(L"準備就緒",L"Ready",L"準備完了");
   }
  }
  void Localize(HWND window){
-  SetWindowTextW(browseButton,Tr(L"選擇遊戲…",L"Browse…"));
-  SetWindowTextW(launchButton,Tr(L"啟動遊戲",L"Launch Game"));
-  SetWindowTextW(GetDlgItem(window,OpenData),Tr(L"開啟資料目錄",L"Open Data Folder"));
-  SetWindowTextW(GetDlgItem(window,OpenLog),Tr(L"開啟日誌目錄",L"Open Logs"));
-  SetWindowTextW(GetDlgItem(window,OpenMods),Tr(L"開啟 mod 資料夾",L"Open mod Folder"));
-  SetWindowTextW(GetDlgItem(window,OpenGuide),Tr(L"外型安裝指南",L"Appearance Mod Guide"));
+  SetWindowTextW(browseButton,Tr(L"選擇遊戲…",L"Browse…",L"ゲームを選択…"));
+  SetWindowTextW(launchButton,Tr(L"啟動遊戲",L"Launch Game",L"ゲームを起動"));
+  SetWindowTextW(GetDlgItem(window,OpenData),Tr(L"開啟資料目錄",L"Open Data Folder",L"データフォルダーを開く"));
+  SetWindowTextW(GetDlgItem(window,OpenLog),Tr(L"開啟日誌目錄",L"Open Logs",L"ログフォルダーを開く"));
+  SetWindowTextW(GetDlgItem(window,OpenMods),Tr(L"開啟 mod 資料夾",L"Open mod Folder",L"mod フォルダーを開く"));
+  SetWindowTextW(GetDlgItem(window,OpenGuide),Tr(L"外型安裝指南",L"Appearance Mod Guide",L"外見 Mod 導入ガイド"));
   RefreshLog();
   RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
  }
@@ -46,8 +46,9 @@ struct LauncherWindow {
    L"2. Extract each appearance mod into its own subfolder under mod. Keep its original files and folders.\n"
    L"3. Start the game from EAI. In the game, press Num0 to open the EAI panel.\n\n"
    L"F10 reloads EFMI. F11 toggles appearance mod display.\n"
-   L"To keep EAI appearance adjustments, select Save Settings in External Models."),
-   Tr(L"外型安裝指南",L"Appearance Mod Guide"),MB_OK|MB_ICONINFORMATION);
+   L"To keep EAI appearance adjustments, select Save Settings in External Models.",
+   L"1. 「mod フォルダーを開く」を押します。\n2. 各外見 Mod を mod 内の個別のフォルダーに展開し、元のファイル構成を保ちます。\n3. EAI からゲームを起動し、テンキーの 0 でパネルを開きます。\n\nF10 で EFMI を再読み込みし、F11 で外見 Mod の表示を切り替えます。\n調整値を保存するには「外見モデル調整」で「設定を保存」を押します。"),
+   Tr(L"外型安裝指南",L"Appearance Mod Guide",L"外見 Mod 導入ガイド"),MB_OK|MB_ICONINFORMATION);
   if(!model.guideSeen){SaveLauncherSettings(model.settings,model.game,true);model.guideSeen=true;}
  }
  int Scale(int value)const{return MulDiv(value,dpi,96);}
@@ -91,24 +92,24 @@ struct LauncherWindow {
   Text(dc,L"EndfieldAnimation\nImporter",20,119,185,52,regular,Foreground);
   auto selected=CreateSolidBrush(RGB(43,55,70));RECT nav{Scale(20),Scale(182),Scale(200),Scale(220)};
   FillRect(dc,&nav,selected);DeleteObject(selected);
-  Text(dc,Tr(L"遊戲啟動",L"Game Launcher"),34,191,155,24,regular,Accent);
-  Text(dc,Tr(L"語言",L"Language"),20,431,180,24,regular,Muted);
-  Text(dc,Tr(L"版本 " EAI_VERSION_W,L"Version " EAI_VERSION_W),20,height-64,180,24,regular,Muted);
+  Text(dc,Tr(L"遊戲啟動",L"Game Launcher",L"ゲーム起動"),34,191,155,24,regular,Accent);
+  Text(dc,Tr(L"語言",L"Language",L"言語"),20,431,180,24,regular,Muted);
+  Text(dc,Tr(L"版本 " EAI_VERSION_W,L"Version " EAI_VERSION_W,L"バージョン " EAI_VERSION_W),20,height-64,180,24,regular,Muted);
   Text(dc,L"Windows x64",20,height-40,180,24,regular,Muted);
-  Text(dc,Tr(L"啟動遊戲",L"Launch Game"),252,30,width-390,40,heading,Foreground);
+  Text(dc,Tr(L"啟動遊戲",L"Launch Game",L"ゲームを起動"),252,30,width-390,40,heading,Foreground);
   Text(dc,L"EndfieldAnimationImporter  ·  " EAI_VERSION_W,252,79,width-300,24,regular,Muted);
-  Text(dc,Tr(L"遊戲路徑",L"Game Path"),252,120,300,24,regular,Foreground);
+  Text(dc,Tr(L"遊戲路徑",L"Game Path",L"ゲームのパス"),252,120,300,24,regular,Foreground);
   Text(dc,StatusText(),width-190,40,160,40,regular,model.launch.valid()?Accent:Muted,DT_RIGHT|DT_WORDBREAK);
-  Text(dc,Tr(L"進入遊戲後按 Num0 開啟 EAI 面板，再連接遊戲入口。",L"In the game, press Num0 to open the EAI panel, then connect to the game."),252,280,width-290,56,regular,Muted);
-  Text(dc,std::wstring(Tr(L"外型 Mod  ·  ",L"Appearance Mods  ·  "))+std::to_wstring(modCount)+Tr(L" 個 INI 檔案",L" INI files"),252,340,width-290,32,regular,Muted);
+  Text(dc,Tr(L"進入遊戲後按 Num0 開啟 EAI 面板，再連接遊戲入口。",L"In the game, press Num0 to open the EAI panel, then connect to the game.",L"ゲーム内でテンキーの 0 を押し、EAI パネルからゲームに接続してください。"),252,280,width-290,56,regular,Muted);
+  Text(dc,std::wstring(Tr(L"外型 Mod  ·  ",L"Appearance Mods  ·  ",L"外見 Mod  ·  "))+std::to_wstring(modCount)+Tr(L" 個 INI 檔案",L" INI files",L" 件の INI ファイル"),252,340,width-290,32,regular,Muted);
   const int logTop=std::max(390,height-225);
   RECT logRect{Scale(252),Scale(logTop),rect.right-Scale(28),rect.bottom-Scale(28)};
   FillRect(dc,&logRect,panel);
-  Text(dc,Tr(L"啟動與宿主日誌",L"Launch and Host Logs"),268,logTop+14,width-310,24,regular,Muted);
+  Text(dc,Tr(L"啟動與宿主日誌",L"Launch and Host Logs",L"起動ログとホストログ"),268,logTop+14,width-310,24,regular,Muted);
   EndPaint(window,&ps);
  }
  void RefreshLog(){
-  std::wstring combined=messages.empty()?Tr(L"選擇遊戲後，按「啟動遊戲」。",L"Select the game, then click Launch Game."):messages;
+  std::wstring combined=messages.empty()?Tr(L"選擇遊戲後，按「啟動遊戲」。",L"Select the game, then click Launch Game.",L"ゲームを選択して「ゲームを起動」を押してください。"):messages;
   try{
    static const auto directory=StandaloneFolder(LocalData(),EAI_VERSION_W,PackageRoot());
    for(auto name:{L"launch.log",L"host.log"}){
@@ -127,12 +128,12 @@ struct LauncherWindow {
  }
  void Command(HWND window,int id){
   if(id==Language){
-   const bool english=SendMessageW(language,CB_GETCURSEL,0,0)==1;
-   if(!UiLanguagePreference::Save(model.languagePath,english)){
-    SendMessageW(language,CB_SETCURSEL,model.english?1:0,0);
-    throw std::runtime_error(model.english?"Could not save the language preference.":"無法保存語言設定。");
+   const auto selected=static_cast<Locale>(SendMessageW(language,CB_GETCURSEL,0,0));
+   if(!UiLanguagePreference::Save(model.languagePath,selected)){
+    SendMessageW(language,CB_SETCURSEL,int(model.locale),0);
+    throw std::runtime_error(model.locale==Locale::Japanese?"言語設定を保存できません。":model.locale==Locale::English?"Could not save the language preference.":"無法保存語言設定。");
    }
-   model.english=english;
+   model.locale=selected;
    if(status==Status::Ready)messages.clear();
    Localize(window);
    return;
@@ -140,18 +141,18 @@ struct LauncherWindow {
   if(model.launch.valid())return;
   if(id==OpenGuide){ShowGuide(window);return;}
   if(id==Browse){
-   auto selected=BrowseGame(window,model.game,model.english);
+   auto selected=BrowseGame(window,model.game,model.locale);
    if(!selected.empty()){
-    if(!IsGame(selected))throw std::runtime_error(model.english?"Select Endfield.exe from the game folder.":"請選擇遊戲目錄中的 Endfield.exe。");
+    if(!IsGame(selected))throw std::runtime_error(model.locale==Locale::Japanese?"ゲームフォルダー内の Endfield.exe を選択してください。":model.locale==Locale::English?"Select Endfield.exe from the game folder.":"請選擇遊戲目錄中的 Endfield.exe。");
     SaveLauncherSettings(model.settings,selected,model.guideSeen);model.game=selected;SetWindowTextW(path,selected.c_str());
-    messages=Tr(L"已儲存遊戲路徑。",L"Game path saved.");status=Status::Ready;
+    messages=Tr(L"已儲存遊戲路徑。",L"Game path saved.",L"ゲームのパスを保存しました。");status=Status::Ready;
    }
   }else if(id==Launch){
-   if(!IsGame(model.game))throw std::runtime_error(model.english?"Select a valid Endfield.exe first.":"請先選擇有效的 Endfield.exe。");
+   if(!IsGame(model.game))throw std::runtime_error(model.locale==Locale::Japanese?"有効な Endfield.exe を選択してください。":model.locale==Locale::English?"Select a valid Endfield.exe first.":"請先選擇有效的 Endfield.exe。");
    const auto selected=model.game,parent=model.game==model.emlGame?model.official:fs::path{};
    model.launch=std::async(std::launch::async,[window,selected,parent]{return RunStandalone(window,selected,parent);});
    EnableWindow(launchButton,FALSE);EnableWindow(browseButton,FALSE);
-   status=Status::Launching;messages=Tr(L"正在啟動遊戲與 EAI 宿主…",L"Starting the game and EAI host…");
+   status=Status::Launching;messages=Tr(L"正在啟動遊戲與 EAI 宿主…",L"Starting the game and EAI host…",L"ゲームと EAI ホストを起動中…");
   }else if(id==OpenMods){
    const auto folder=AppearanceMods::Prepare(PackageRoot());
    if(reinterpret_cast<INT_PTR>(ShellExecuteW(window,L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
@@ -168,9 +169,9 @@ struct LauncherWindow {
  void Tick(HWND window){
   if(std::chrono::steady_clock::now()-lastModScan>std::chrono::seconds(2)){
    lastModScan=std::chrono::steady_clock::now();
-   if(auto languageChoice=UiLanguagePreference::Load(model.languagePath);languageChoice&&*languageChoice!=model.english){
-    model.english=*languageChoice;
-    SendMessageW(language,CB_SETCURSEL,model.english?1:0,0);
+   if(auto languageChoice=UiLanguagePreference::Load(model.languagePath);languageChoice&&*languageChoice!=model.locale){
+    model.locale=*languageChoice;
+    SendMessageW(language,CB_SETCURSEL,int(model.locale),0);
     if(status==Status::Ready)messages.clear();
     Localize(window);
    }
@@ -180,7 +181,7 @@ struct LauncherWindow {
   if(model.launch.valid()&&model.launch.wait_for(std::chrono::seconds(0))==std::future_status::ready){
    try{
     auto result=model.launch.get();status=Status::Loaded;
-    messages=std::wstring(Tr(L"遊戲已啟動，EAI 宿主已載入。PID ",L"Game started and EAI host loaded. PID "))+std::to_wstring(result.at("process_id").get<unsigned>());
+    messages=std::wstring(Tr(L"遊戲已啟動，EAI 宿主已載入。PID ",L"Game started and EAI host loaded. PID ",L"ゲームが起動し、EAI ホストを読み込みました。PID "))+std::to_wstring(result.at("process_id").get<unsigned>());
    }catch(const std::exception& error){status=Status::LaunchFailed;messages=Wide(error.what());}
    EnableWindow(launchButton,TRUE);EnableWindow(browseButton,TRUE);InvalidateRect(window,nullptr,FALSE);
   }
@@ -208,7 +209,8 @@ LRESULT CALLBACK LauncherProc(HWND window,UINT message,WPARAM wparam,LPARAM lpar
                                  window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(Language)),nullptr,nullptr);
     SendMessageW(state->language,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"繁體中文"));
     SendMessageW(state->language,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"English"));
-    SendMessageW(state->language,CB_SETCURSEL,state->model.english?1:0,0);
+    SendMessageW(state->language,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"日本語"));
+    SendMessageW(state->language,CB_SETCURSEL,int(state->model.locale),0);
     AppearanceMods::Prepare(PackageRoot());
     state->log=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_VSCROLL|ES_READONLY|ES_MULTILINE|ES_AUTOVSCROLL,0,0,0,0,window,nullptr,nullptr,nullptr);
     state->Fonts(window);state->Layout(window);state->Localize(window);SetTimer(window,1,300,nullptr);return 0;
@@ -245,7 +247,7 @@ LRESULT CALLBACK LauncherProc(HWND window,UINT message,WPARAM wparam,LPARAM lpar
    case WM_APP+1:if(!state->model.guideSeen)state->ShowGuide(window);return 0;
    case WM_TIMER:state->Tick(window);return 0;
    case WM_CLOSE:
-    if(state->model.launch.valid()){state->messages=state->Tr(L"啟動進行中，請等待載入結果。",L"Wait for the game launch to finish.");state->RefreshLog();return 0;}
+    if(state->model.launch.valid()){state->messages=state->Tr(L"啟動進行中，請等待載入結果。",L"Wait for the game launch to finish.",L"ゲームの起動が完了するまでお待ちください。");state->RefreshLog();return 0;}
     DestroyWindow(window);return 0;
    case WM_DESTROY:KillTimer(window,1);PostQuitMessage(0);return 0;
   }

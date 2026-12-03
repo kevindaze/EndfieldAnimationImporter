@@ -24,6 +24,7 @@
 
 namespace {
 namespace fs=std::filesystem;
+using Locale=UiLanguagePreference::Language;
 using Json=nlohmann::json;
 constexpr int Browse=100, Launch=101;
 constexpr auto ModuleId="local.endfield.interaction";
@@ -83,11 +84,11 @@ void SaveLauncherSettings(const fs::path& settings,const fs::path& game,bool gui
  }
 }
 
-fs::path BrowseGame(HWND owner,const fs::path& game,bool english){
+fs::path BrowseGame(HWND owner,const fs::path& game,Locale locale){
  std::array<wchar_t,32768> path{};
  OPENFILENAMEW dialog{sizeof(dialog)};
  dialog.hwndOwner=owner;
- dialog.lpstrTitle=english?L"Select Endfield.exe":L"選擇遊戲中的 Endfield.exe";
+ dialog.lpstrTitle=locale==Locale::Japanese?L"ゲームの Endfield.exe を選択":locale==Locale::English?L"Select Endfield.exe":L"選擇遊戲中的 Endfield.exe";
  dialog.lpstrFilter=L"Endfield.exe\0Endfield.exe\0\0";
  const auto initial=game.parent_path();
  dialog.lpstrInitialDir=initial.empty()?nullptr:initial.c_str();
@@ -95,7 +96,7 @@ fs::path BrowseGame(HWND owner,const fs::path& game,bool english){
  dialog.nMaxFile=static_cast<DWORD>(path.size());
  dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
  if(GetOpenFileNameW(&dialog))return fs::path(path.data());
- if(CommDlgExtendedError())throw std::runtime_error(english?"Could not open the file picker.":"無法開啟選擇遊戲視窗。");
+ if(CommDlgExtendedError())throw std::runtime_error(locale==Locale::Japanese?"ファイル選択画面を開けません。":locale==Locale::English?"Could not open the file picker.":"無法開啟選擇遊戲視窗。");
  return {};
 }
 
@@ -103,7 +104,8 @@ fs::path BrowseGame(HWND owner,const fs::path& game,bool english){
 
 struct Launcher {
  fs::path settings,languagePath,game,emlGame,official;
- bool english=false,guideSeen=false;
+ Locale locale=Locale::Chinese;
+ bool guideSeen=false;
  std::future<Json> launch;
 
  explicit Launcher(const fs::path& local):settings(local/L"BetterEndfield"/L"Interaction"/L"launcher.json"),
@@ -115,7 +117,7 @@ struct Launcher {
   }catch(const std::exception&){}
   try{const auto data=ReadJson(settings,16384);game=Path(data.at("game").get<std::string>());guideSeen=data.value("appearance_guide_seen",false);}
   catch(const std::exception&){game=emlGame;}
-  english=UiLanguagePreference::Load(languagePath).value_or(false);
+  locale=UiLanguagePreference::Load(languagePath).value_or(Locale::Chinese);
  }
 
 

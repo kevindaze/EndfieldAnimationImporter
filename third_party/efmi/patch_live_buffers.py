@@ -280,3 +280,39 @@ edit("HackerDXGI.cpp", "\t\tRunCommandList(mHackerDevice, mHackerContext, &G->po
      "\t\t\tEaiLatchMeshFollow();\n"
      "\t\tRunCommandList(mHackerDevice, mHackerContext, &G->post_present_command_list, NULL, true);\n\n\t\tif (profiling)",
      count=2)
+
+# Only suppress bindings registered from the appearance include directory.
+# Dispatch a released state so a held override can restore its previous value.
+edit("input.cpp", "bool DispatchInputEvents(HackerDevice *device)", r"""static bool EaiAppearanceKeysBlocked()
+{
+    static const std::wstring marker = [] {
+        HMODULE module = nullptr;
+        wchar_t path[32768];
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(&EaiAppearanceKeysBlocked), &module))
+            return std::wstring();
+        DWORD length = GetModuleFileNameW(module, path, _countof(path));
+        if (!length || length >= _countof(path)) return std::wstring();
+        std::wstring dir(path, length);
+        return dir.substr(0, dir.find_last_of(L"\\/") + 1) + L"EAI.DisableAppearanceKeys";
+    }();
+    static ULONGLONG next = 0;
+    static bool blocked = false;
+    auto now = GetTickCount64();
+    if (now >= next) {
+        next = now + 100;
+        blocked = !marker.empty() && GetFileAttributesW(marker.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
+    return blocked;
+}
+
+bool DispatchInputEvents(HackerDevice *device)""")
+edit("input.cpp", "bool InputAction::Dispatch(HackerDevice *device)",
+     "static bool EaiAppearanceKeysBlocked();\n\nbool InputAction::Dispatch(HackerDevice *device)")
+edit("input.cpp", "bool state = button->CheckState();",
+     "bool state = !(disable_scope == InputDisableScope::MODS && EaiAppearanceKeysBlocked()) && button->CheckState();", count=3)
+
+# Upstream clears this registry on reload but never populates it. Use the same
+# relative path and separator that ParseIniFilesRecursive gives each child INI.
+edit("IniHandler.cpp", "ParseIniFilesRecursive(migoto_path, rel_path, exclude);",
+     'recursive_includes.insert(rel_path + L"\\\\");\n\t\t\t\t\t\t\tParseIniFilesRecursive(migoto_path, rel_path, exclude);')

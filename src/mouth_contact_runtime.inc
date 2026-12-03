@@ -91,11 +91,20 @@ struct EffectLane {
   wave.clear();file.clear();buffer={};started=false;level=-1;
  }
 };
+struct MoanContactGrace {
+ ULONGLONG until=0;
+ bool Active(bool eligible,bool contact,ULONGLONG now){
+  if(!eligible)until=0;
+  else if(contact)until=now+500;
+  return now<until;
+ }
+};
 struct InteractionAudio {
  IXAudio2* engine=nullptr;
  IXAudio2MasteringVoice* master=nullptr;
  std::array<EffectLane,5> lanes;
  bool burst=false;
+ MoanContactGrace moanGrace;
  void Stop(int index){
   auto& lane=lanes[index];
   if(lane.voice&&lane.started){lane.voice->Stop();lane.started=false;}
@@ -104,7 +113,7 @@ struct InteractionAudio {
   for(auto& lane:lanes)lane.Clear();
   if(master){master->DestroyVoice();master=nullptr;}
   if(engine){engine->Release();engine=nullptr;}
-  burst=false;
+  burst=false;moanGrace={};
  }
  bool Play(int index,const std::filesystem::path& file,int volume,bool loop){
   auto& lane=lanes[index];
@@ -158,9 +167,13 @@ void UpdateMouthAudio(bool touching){
  }
 }
 void UpdateInteractionVoice(bool playing,bool burst){
- if(playing&&soundSettings.voice&&mouthContact.target==MouthContact::Attachment::Pelvis&&
-    mouthContact.insertedDuringPlayback&&!burst)interactionAudio.Play(3,VoiceClip(L"moan.wav"),100,true);
- else interactionAudio.Stop(3);
+ const auto now=GetTickCount64();
+ const bool eligible=playing&&soundSettings.voice&&!burst&&mouthContact.target==MouthContact::Attachment::Pelvis;
+ if(interactionAudio.moanGrace.Active(eligible,mouthContact.insertedDuringPlayback,now)){
+  interactionAudio.Play(3,VoiceClip(L"moan.wav"),100,true);
+ }else{
+  interactionAudio.Stop(3);
+ }
  if(playing&&soundSettings.voice&&burst&&!interactionAudio.burst)
   interactionAudio.Play(4,VoiceClip(L"climax.wav"),100,false);
  if(!playing||!burst||!soundSettings.voice)interactionAudio.Stop(4);
@@ -355,6 +368,7 @@ std::vector<size_t> AttachmentDrawIndices(const AttachmentMesh& source,size_t ve
 }
 
 void ResetAttachmentPlayback(){
+ interactionAudio.moanGrace={};interactionAudio.Stop(3);
  RemoveMouthLayer();
  ClearMouthBinding();
  mouthContact.attemptedTarget=0;

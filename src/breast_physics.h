@@ -43,16 +43,24 @@ struct DirectionalResponse {
  PoseMath::Vector3 Step(PoseMath::Vector3 origin,PoseMath::Quaternion chest,PoseMath::Vector3 lever,float dt,float hz,float damping,float limit,bool paused,float speedLag=0){
   if(!PoseMath::Finite(origin)||!PoseMath::Normalize(chest)||!std::isfinite(dt)||dt<=0||dt>.15f){Reset();return {};}
   auto offset=PoseMath::Rotate(chest,lever);auto point=PoseMath::Vector3{origin.x+offset.x,origin.y+offset.y,origin.z+offset.z};
-  if(!ready){ready=true;previous=point;previousRotation=chest;wasPaused=paused;samples.Add(point,dt);return {};}
+  auto arm=lever;
+  if(!Unit(arm))arm={0,0,1};
+  // The authored upright rig already carries its standing weight.
+  const auto down=PoseMath::Rotate(PoseMath::Inverse(chest),{0,-1,0});
+  const auto load=Cross(arm,{down.x,down.y+1.f,down.z});
+  const float compliance=.45f*limit;
+  const PoseMath::Vector3 rest{compliance*load.x,compliance*load.y,compliance*load.z};
+  if(!ready){angle=rest;ready=true;previous=point;previousRotation=chest;wasPaused=paused;samples.Add(point,dt);return rest;}
   auto d=PoseMath::Vector3{point.x-previous.x,point.y-previous.y,point.z-previous.z};auto rotation=PoseMath::Multiply(PoseMath::Inverse(previousRotation),chest);
-  if(Length(d)>.5f||std::abs(rotation.w)<.866f){Reset();return {};}
+  if(Length(d)>.5f||std::abs(rotation.w)<.866f){Reset();return rest;}
   if(paused!=wasPaused){samples.Reset();wasPaused=paused;}
   auto a=paused?PoseMath::Vector3{}:samples.Add(point,dt);
   previous=point;previousRotation=chest;
   float blend=1-std::exp(-dt/.08f);auto filter=[&](float& f,float raw){f+=((paused?0:std::clamp(raw,-30.f,30.f))-f)*blend;};filter(filteredAcceleration.x,a.x);filter(filteredAcceleration.y,a.y);filter(filteredAcceleration.z,a.z);
   auto smoothSpeed=[&](float& f,float raw){f+=((paused?0:std::clamp(raw,-1.f,1.f))-f)*blend;};smoothSpeed(filteredMotionVelocity.x,samples.estimatedVelocity.x);smoothSpeed(filteredMotionVelocity.y,samples.estimatedVelocity.y);smoothSpeed(filteredMotionVelocity.z,samples.estimatedVelocity.z);
-  auto local=PoseMath::Rotate(PoseMath::Inverse(chest),filteredAcceleration);auto arm=lever;if(!Unit(arm))arm={0,0,1};
-  auto torque=Cross(arm,{-local.x,-local.y,-local.z});float strength=limit/9.81f;auto target=paused?PoseMath::Vector3{}:PoseMath::Vector3{torque.x*strength,torque.y*strength,torque.z*strength};
+  auto local=PoseMath::Rotate(PoseMath::Inverse(chest),filteredAcceleration);
+  auto torque=Cross(arm,{-local.x,-local.y,-local.z});float strength=limit/9.81f;auto target=rest;
+  if(!paused){target.x+=torque.x*strength;target.y+=torque.y*strength;target.z+=torque.z*strength;}
   float magnitude=Length(target);if(magnitude>limit)target={target.x*limit/magnitude,target.y*limit/magnitude,target.z*limit/magnitude};
   float w=6.2831853f*std::clamp(hz,.5f,5.f);int steps=std::max(1,int(std::ceil(dt/.008f)));float h=dt/steps;
   auto advance=[&](float& x,float& vstate,float t){vstate+=(w*w*(t-x)-2*std::clamp(damping,.2f,2.f)*w*vstate)*h;x+=vstate*h;};

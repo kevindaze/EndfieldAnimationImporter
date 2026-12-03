@@ -49,6 +49,8 @@ EAI bundles EFMI and the Ryu appearance for the male Endministrator. Start the g
 3. Open **External Models** (**External Model Adjustments** in the web panel). Click **Rescan** after adding or removing appearances.
 4. Expand the appearance and use **Mesh Transform** to adjust parts, or click **Reset Mesh (Including Matching LODs)** to reset a part. Preview sliders under **Clothing Settings** and click **Save Settings** to keep the changes. If a parameter does not apply live, press **F10** to reload EFMI.
 
+If outfit hotkeys conflict with game controls, select **Disable appearance mod hotkeys** under **External Model Adjustments** and use the **Clothing Settings** sliders to change outfits. Clear the checkbox to restore the hotkeys.
+
 ### Adjust contact
 
 Switch to the male Endministrator and enable Ryu or another EFMI appearance that supports contact. Enable one at a time. Contact settings are saved per paired animation and partner.
@@ -93,7 +95,7 @@ Click **Reset Camera Position** to return near the controlled character. Enable 
 
 ## Breast physics and spawning characters
 
-- **Breast Physics** — Open **Breast Physics**, enable **Enable Partner Breast Physics**, and choose **Auto-Apply to Partner**, **Auto-Apply to Controlled Character**, or select an operator manually. If the tab reports a missing preset or skeleton, switch to a supported character. Use only one breast physics mod per character.
+- **Breast Physics** — Open **Breast Physics**, enable **Enable Partner Breast Physics**, and choose **Auto-Apply to Partner**, **Auto-Apply to Controlled Character**, or select an operator manually. During a side-lying animation, the breasts shift toward the ground as the torso tilts. Pause to inspect the pose. They return to their resting position when the character straightens. If the tab reports a missing preset or skeleton, switch to a supported character. Use only one breast physics mod per character.
 - **Spawn Character** — Open **Spawn** (**Spawn Character** in the web panel), choose an operator, and click **Spawn** to set them as the partner. Spawn another operator to replace them, or click **Remove Character**. If an operator is missing from the selector, enable them under **Spawn Character Whitelist** and click **Save Whitelist**.
 
 ## Troubleshooting

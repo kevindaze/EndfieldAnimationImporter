@@ -43,7 +43,14 @@ void* BE_CALL Invoke(void*,const void* method,void* self,void** args,void** exce
  case Position:if(Arm(object)||object->hierarchical)return Box(WorldPosition(object));if(self==&head)return Box(PoseMath::Vector3{head.position.x+root.position.x,head.position.y+root.position.y,head.position.z+root.position.z});
   if(self==&targetHead)return Box(PoseMath::Vector3{targetHead.position.x+targetRoot.position.x,targetHead.position.y+targetRoot.position.y,targetHead.position.z+targetRoot.position.z});return Box(object->position);
  case LocalScale:return Box(object->scale);case SetLocalScale:object->scale=*static_cast<PoseMath::Vector3*>(args[0]);return nullptr;case LocalPosition:return Box(object->position);case WorldRotation:return Box(World(object));
- case SetPosition:case SetLocalPosition:if(failTargetPlacement&&self==&targetRoot){*exception=&entity;return nullptr;}object->position=*static_cast<PoseMath::Vector3*>(args[0]);return nullptr;
+ case SetPosition:
+  if(object->hierarchical&&object->parent){
+   if(failTargetPlacement&&self==&targetRoot){*exception=&entity;return nullptr;}
+   auto relative=Handshake::Sub(*static_cast<PoseMath::Vector3*>(args[0]),WorldPosition(object->parent));
+   object->position=PoseMath::Rotate(PoseMath::Inverse(World(object->parent)),relative);return nullptr;
+  }
+  [[fallthrough]];
+ case SetLocalPosition:if(failTargetPlacement&&self==&targetRoot){*exception=&entity;return nullptr;}object->position=*static_cast<PoseMath::Vector3*>(args[0]);return nullptr;
  case SetWorldRotation:if(self==failedArm){*exception=&entity;return nullptr;}object->rotation=*static_cast<PoseMath::Quaternion*>(args[0]);return nullptr;
  case EntityValid:return Box(true);case Movement:return movementUnavailable?nullptr:self;
  case Moving:return Box(self==&targetEntity?partnerMoving:controlledMoving);
@@ -726,6 +733,24 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
   }
   Check(breast.identity=="chr_0017_yvonne"&&breast.outputDegrees>0.2f&&!PoseMath::SameRotation(yvBrR.rotation,{}),
         "Yvonne binds and jiggles even when manual selection was left on a despawned character");
+  RemoveBreastLayer();
+  // Local joint positions from Yvonne's bind reference, in the upright torso basis.
+  yvHead.position={0,.2778f,-.0316f};yvClavL.position={-.0144f,.1726f,-.0263f};yvClavR.position={.0144f,.1726f,-.0263f};
+  yvBrL.position={-.0412f,.057f,.0174f};yvBrR.position={.0412f,.057f,.0174f};
+  for(auto* joint:yvSpine.children)joint->hierarchical=true;
+  breast.chestReferenceReady=false;yvSpine.rotation={};PumpBreast(1.f/60);RemoveBreastLayer();
+  for(float side:{-1.f,1.f}){
+   yvSpine.rotation=BreastPhysics::RotationVector({0,0,side*1.5707963f});
+   const auto right=WorldPosition(&yvBrR),left=WorldPosition(&yvBrL);
+   PumpBreast(1.f/60);
+   auto moved=WorldPosition(&yvBrR);
+   Check(std::abs(right.y-moved.y-.03f)<.001f&&std::abs(left.y-WorldPosition(&yvBrL).y-.03f)<.001f,"Yvonne: both breast pivots drop three world cm on either side");
+   ReplayBreastTarget();ReplayBreastTarget();
+   Check(PoseMath::SamePosition(moved,WorldPosition(&yvBrR)),"callbacks do not accumulate side drop");
+   RemoveBreastLayer();Check(PoseMath::SamePosition(right,WorldPosition(&yvBrR))&&PoseMath::SamePosition(left,WorldPosition(&yvBrL)),"removing side drop restores both animated pivots");
+  }
+  yvSpine.rotation={};const auto standing=WorldPosition(&yvBrR);PumpBreast(1.f/60);
+  Check(PoseMath::SamePosition(standing,WorldPosition(&yvBrR)),"upright chest restores authored pivot height");
   // Also verify automatic mode follows active pose.targetModel even when workflow.draft.target is on another character (hotkey preset).
   ClearBreast();
   Check(breast.scanned==0,"clearing an active breast binding resets scan timer so next BeginPose rebinds on frame 1");
@@ -734,10 +759,22 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
   pose.pins=std::make_unique<Pins>();pose.targetModel=&yvGo;pose.reverse.root=&yvRoot;pose.reverse.lease=leases->acquire(&yvRoot,id);
   PumpBreast(1.f/60.f);
   Check(breast.identity=="chr_0017_yvonne"&&breast.root==&yvRoot,"automatic breast physics follows active hotkey pose.targetModel when draft.target differs");
+  const auto previousMode=pose.mode;const auto previousClip=pose.clip;const bool previousPaused=pose.clipPaused;
+  pose.mode=Mode::Custom;pose.clip=std::make_shared<ImportedAnimation::Clip>();pose.clip->targetActor=1;pose.clipPaused=true;
+  RemoveBreastLayer();yvSpine.rotation=BreastPhysics::RotationVector({0,0,1.5707963f});
+  const auto pausedBase=WorldPosition(&yvBrR);
+  for(int i=0;i<120;++i){RemoveBreastLayer();PumpBreast(1.f/60);}
+  Check(BreastContext().paused&&std::abs(pausedBase.y-WorldPosition(&yvBrR).y-.03f)<.001f,"paused Yvonne keeps the measured world-space drop");
+  pose.mode=previousMode;pose.clip=previousClip;pose.clipPaused=previousPaused;
   ClearBreast();leases->release(&yvRoot,id,pose.reverse.lease);
   pose.pins=std::move(savedPosePins);pose.targetModel=savedTargetModel;pose.reverse.root=savedRevRoot;pose.reverse.lease=savedRevLease;
   breast=std::move(savedBreast);breastHooks=savedHooks;spawnedCharacter=std::move(savedSpawn);selectedIdentity=savedSelected;workflow.draft=savedDraft;
  }
+ MoanContactGrace grace;
+ Check(!grace.Active(true,false,100)&&grace.Active(true,true,101),"moan starts only after contact");
+ Check(grace.Active(true,false,600)&&!grace.Active(true,false,601),"moan stops at 500 ms of separation");
+ Check(grace.Active(true,true,700)&&grace.Active(true,true,1150)&&grace.Active(true,false,1649),"renewed contact extends moan without a gap");
+ Check(!grace.Active(false,true,1650)&&!grace.Active(true,false,1651),"pause or climax cancels the grace period");
  return failures?1:0;
 }
 

@@ -63,7 +63,18 @@ int main(){int errors=0;auto check=[&](bool v,const char* name){if(!v){++errors;
  for(int i=0;i<900;++i){float t=i/60.f;PoseMath::Vector3 p{0,.02f*std::sin(t*6.2831853f),0};auto original=inertiaOnly.Step(p,tilted,{0,0,.1f},1.f/60,1.8f,.52f,.35f,false);auto response=withLag.Step(p,tilted,{0,0,.1f},1.f/60,1.8f,.52f,.35f,false,.55f);if(i>180){originalPeak=std::max(originalPeak,BreastPhysics::Length(original));lagPeak=std::max(lagPeak,BreastPhysics::Length(response));auto delta=BreastPhysics::RotationVector(response);auto tip=PoseMath::Rotate(tilted,PoseMath::Rotate(delta,{0,0,.1f}));auto rest=PoseMath::Rotate(tilted,{0,0,.1f});directionCorrelation+=(tip.y-rest.y)*(.02f*6.2831853f*std::cos(t*6.2831853f));}check(BreastPhysics::Length(response)<=.35f,"velocity lag respects the character amplitude limit");}
  check(lagPeak>originalPeak*2,"continuous bobbing gets a stronger relative response with velocity lag");check(directionCorrelation<0,"23-degree tilted chest moves opposite vertical body velocity on average");
  for(int i=0;i<420;++i)angles=withLag.Step({},tilted,{0,0,.1f},1.f/60,1.8f,.52f,.35f,true,.55f);
- check(BreastPhysics::Length(angles)<.0001f,"velocity lag settles on pause");
+ BreastPhysics::DirectionalResponse stationary;
+ auto restTilt=stationary.Step({},tilted,{0,0,.1f},1.f/60,1.8f,.52f,.35f,true);
+ check(std::abs(angles.x-restTilt.x)<.0001f,"paused tilt settles at gravitational equilibrium");
+ for(float side:{-1.f,1.f}){
+  directional.Reset();
+  auto roll=BreastPhysics::RotationVector({0,0,side*1.5707963f});
+  for(int i=0;i<180;++i)angles=directional.Step({},roll,{0,0,.1f},1.f/60,2,.52f,.35f,i>90);
+  auto displaced=PoseMath::Rotate(roll,PoseMath::Rotate(BreastPhysics::RotationVector(angles),{0,0,.1f}));
+  check(displaced.y<-.01f,"both sideways poses sag toward world down even while paused");
+  for(int i=0;i<240;++i)angles=directional.Step({}, {},{0,0,.1f},1.f/60,2,.52f,.35f,true);
+  check(BreastPhysics::Length(angles)<.0001f,"returning upright restores the standing shape");
+ }
  for(auto& [key,p]:profiles.items()){check(key.starts_with("chr_")&&p["frequency"].get<float>()>0&&p["damping"].get<float>()>0&&p["limit"].get<float>()>=0,"character calibration is valid");check(p["axis"]=="X"||p["axis"]=="Y"||p["axis"]=="Z","valid per-character bone axis");}
  std::cout<<(errors?"FAIL":"PASS")<<": breast physics response and discontinuities\n";return errors?1:0;
 }

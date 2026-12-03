@@ -379,6 +379,7 @@ inline std::wstring Translate(const std::wstring& text) {
   {L"此槽位已還原預設值",L"Reset current slot to default"},
   {L"此槽臉紅通道已更新",L"Updated slot blush channel"},
   {L"口交水聲音量（%）",L"Oral wet sound volume (%)"},
+  {L"禁用外型模組快捷鍵",L"Disable appearance mod hotkeys"},
   {L"主控：男性管理員",L"Controlled: Male Endministrator"},
   {L"主控：女性管理員",L"Controlled: Female Endministrator"},
   {L"調整後需寫入橋接",L"Write the bridge after editing."},

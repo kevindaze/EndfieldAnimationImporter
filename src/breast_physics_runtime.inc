@@ -1,7 +1,37 @@
+struct BreastShift {
+ PoseMath::Vector3 base{},written{},delta{};
+ bool active=false;
+ void Restore(void* bone){
+  PoseMath::Vector3 current{};
+  if(active&&Living(bone)&&Value(LocalPosition,bone,current)&&PoseMath::SamePosition(current,written))
+   WriteValue(SetLocalPosition,bone,base);
+  active=false;
+ }
+ bool Apply(void* bone,float drop){
+  if(drop<=.00001f)return true;
+  PoseMath::Vector3 world{};
+  if(!Value(LocalPosition,bone,base)||!Value(Position,bone,world))return false;
+  world.y-=drop;
+  if(!WriteValue(SetPosition,bone,world))return false;
+  if(!Value(LocalPosition,bone,written)){WriteValue(SetLocalPosition,bone,base);return false;}
+  delta=Handshake::Sub(written,base);
+  active=true;
+  return true;
+ }
+ bool Replay(void* bone){
+  if(!active)return true;
+  PoseMath::Vector3 current{};
+  if(!Value(LocalPosition,bone,current))return false;
+  if(PoseMath::SamePosition(current,written))return true;
+  base=current;written=Handshake::Add(base,delta);
+  return WriteValue(SetLocalPosition,bone,written);
+ }
+};
 struct BreastRuntime {
  bool enabled=false,automatic=true,automaticMain=false,reset=true;std::string manual,status="胸部物理未啟用",identity;
  std::unique_ptr<Pins> pins;void* root=nullptr;void* chest=nullptr;void* right=nullptr;void* left=nullptr;void* entity=nullptr;void* model=nullptr;void* head=nullptr;void* shoulderL=nullptr;void* shoulderR=nullptr;PoseMath::Vector3 lever{0,-.04f,.1f};PoseMath::Quaternion chestReference{};bool chestReferenceReady=false,leverReady=false;
  uint64_t lease=0;bool owned=false,wrote=false;PoseMath::Quaternion baseR{},baseL{},writtenR{},writtenL{};
+ BreastShift shiftR,shiftL;float actualDropCm=0;
  BreastPhysics::DirectionalResponse spring;float time=0;unsigned loops=0;bool wasPose=false;ULONGLONG scanned=0;
  bool cached=false;ULONGLONG cachedAt=0,loggedAt=0;unsigned long long replays=0;float outputDegrees=0;
 } breast;
@@ -14,8 +44,8 @@ const Presets::Json& BreastProfileFor(const std::string& target){
  const auto& data=BreastDefaults();
  return data.contains(target)?data.at(target):BreastFallbackProfile();
 }
-void RemoveBreastLayer(){if(!breast.wrote)return;PoseMath::Quaternion q{};if(Living(breast.right)&&Rotation(breast.right,q)&&PoseMath::SameRotation(q,breast.writtenR))WriteRotation(breast.right,breast.baseR);if(Living(breast.left)&&Rotation(breast.left,q)&&PoseMath::SameRotation(q,breast.writtenL))WriteRotation(breast.left,breast.baseL);breast.wrote=false;}
-void ClearBreast(){const bool hadRoot=breast.root!=nullptr;RemoveBreastLayer();breast.cached=false;breast.chestReferenceReady=breast.leverReady=false;breast.outputDegrees=0;if(breast.owned&&breast.root&&leases)leases->release(breast.root,id,breast.lease);breast.pins.reset();breast.root=breast.chest=breast.right=breast.left=breast.entity=breast.model=breast.head=breast.shoulderL=breast.shoulderR=nullptr;breast.owned=false;breast.lease=0;breast.spring.Reset();breast.identity.clear();breast.wasPose=false;if(hadRoot)breast.scanned=0;}
+void RemoveBreastLayer(){breast.shiftR.Restore(breast.right);breast.shiftL.Restore(breast.left);if(!breast.wrote)return;PoseMath::Quaternion q{};if(Living(breast.right)&&Rotation(breast.right,q)&&PoseMath::SameRotation(q,breast.writtenR))WriteRotation(breast.right,breast.baseR);if(Living(breast.left)&&Rotation(breast.left,q)&&PoseMath::SameRotation(q,breast.writtenL))WriteRotation(breast.left,breast.baseL);breast.wrote=false;}
+void ClearBreast(){const bool hadRoot=breast.root!=nullptr;RemoveBreastLayer();breast.cached=false;breast.chestReferenceReady=breast.leverReady=false;breast.outputDegrees=0;breast.actualDropCm=0;if(breast.owned&&breast.root&&leases)leases->release(breast.root,id,breast.lease);breast.pins.reset();breast.root=breast.chest=breast.right=breast.left=breast.entity=breast.model=breast.head=breast.shoulderL=breast.shoulderR=nullptr;breast.owned=false;breast.lease=0;breast.spring.Reset();breast.identity.clear();breast.wasPose=false;if(hadRoot)breast.scanned=0;}
 void* BreastFind(void* node,const std::string& name,Pins& pins,int& budget,int depth=0){if(name.empty()||!node||depth>48||--budget<0)return nullptr;if(ObjectName(node)==name)return node;int count=0;if(!Value(ChildCount,node,count)||count<0||count>2048)return nullptr;for(int i=0;i<count&&budget>0;++i){void* args[]{&i};auto child=pins.Keep(Call(Child,node,args));if(auto found=BreastFind(child,name,pins,budget,depth+1))return found;}return nullptr;}
 bool BindBreast(const std::string& target,bool checkMain=false,bool* outFoundInScene=nullptr){
  if(outFoundInScene)*outFoundInScene=false;
@@ -82,7 +112,7 @@ std::string BreastTarget(bool* outCheckMain=nullptr){
  return breast.manual;
 }
 #include "breast_physics_hooks.inc"
-std::string BreastDiagnostics(){return "動畫回呼："+std::to_string(breastHooks.calls[0])+" / "+std::to_string(breastHooks.calls[1])+" / "+std::to_string(breastHooks.calls[2])+" · 配角回呼："+std::to_string(breastHooks.matched)+" · 重播："+std::to_string(breast.replays)+" · 角度："+std::to_string(breast.outputDegrees);}
+std::string BreastDiagnostics(){return "動畫回呼："+std::to_string(breastHooks.calls[0])+" / "+std::to_string(breastHooks.calls[1])+" / "+std::to_string(breastHooks.calls[2])+" · 配角回呼："+std::to_string(breastHooks.matched)+" · 重播："+std::to_string(breast.replays)+" · 角度："+std::to_string(breast.outputDegrees)+" · ΔY (cm): "+std::to_string(-breast.actualDropCm);}
 Presets::Json BreastJson(){auto characters=Presets::Json::array();for(auto& [key,p]:BreastDefaults().items())if(p.value("enabled",true))characters.push_back({{"id",key},{"name",p.value("name",key)}});return {{"enabled",breast.enabled},{"automatic",breast.automatic},{"automatic_main",breast.automaticMain},{"manual",breast.manual},{"status",breast.status},{"diagnostic",BreastDiagnostics()},{"output_degrees",breast.outputDegrees},{"hooks_ready",breastHooks.ready},{"replays",breast.replays},{"characters",characters}};}
 void PumpBreast(float dt){
  if(!breast.enabled){ClearBreast();breast.status="胸部物理未啟用";return;}
@@ -145,5 +175,17 @@ void PumpBreast(float dt){
  auto angles=breast.spring.Step(p,frame,breast.lever,dt,profile.value("frequency",2.f),profile.value("damping",.52f),limit,context.paused,context.animated?.55f:0.f);
  breast.writtenR=BreastPhysics::BoneOutput(breast.baseR,worldR,frame,angles);breast.writtenL=BreastPhysics::BoneOutput(breast.baseL,worldL,frame,angles);float angle=BreastPhysics::Length(angles);
  bool wroteRight=WriteRotation(breast.right,breast.writtenR);breast.wrote=wroteRight;if(!wroteRight||!WriteRotation(breast.left,breast.writtenL)){RemoveBreastLayer();ClearBreast();breast.status="胸部物理寫入失敗";return;}
+ // A side-lying chest needs a translation at the pivot as well as rotation.
+ const float up=PoseMath::Rotate(frame,{0,1,0}).y;
+ const float drop=.03f*std::clamp((.98f-up)/.98f,0.f,1.f);
+ breast.actualDropCm=0;
+ if(drop>.00001f){
+  PoseMath::Vector3 before{},after{};
+  if(!Value(Position,breast.right,before)||!breast.shiftR.Apply(breast.right,drop)||
+     !breast.shiftL.Apply(breast.left,drop)||!Value(Position,breast.right,after)){
+   ClearBreast();breast.status="胸部位移寫入失敗";return;
+  }
+  breast.actualDropCm=(before.y-after.y)*100.f;
+ }
  breast.wrote=true;breast.cached=true;breast.cachedAt=GetTickCount64();breast.outputDegrees=angle*57.29577951f;breast.status="胸部物理已套用："+CharacterNames::Name(activeTarget);if(GetTickCount64()-breast.loggedAt>2000){breast.loggedAt=GetTickCount64();Log("Breast physics: "+activeTarget+" "+BreastDiagnostics());}
 }

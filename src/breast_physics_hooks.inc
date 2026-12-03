@@ -11,7 +11,7 @@ void ReplayBreastTarget(){
  PoseMath::Quaternion q{};if(Rotation(breast.right,q)&&!PoseMath::SameRotation(q,breast.writtenR))breast.baseR=q;
  if(Rotation(breast.left,q)&&!PoseMath::SameRotation(q,breast.writtenL))breast.baseL=q;
  bool r=WriteRotation(breast.right,breast.writtenR);breast.wrote=r;
- if(!r||!WriteRotation(breast.left,breast.writtenL)){RemoveBreastLayer();breast.cached=false;breast.status="胸部物理重播失敗";return;}
+ if(!r||!WriteRotation(breast.left,breast.writtenL)||!breast.shiftR.Replay(breast.right)||!breast.shiftL.Replay(breast.left)){RemoveBreastLayer();breast.cached=false;breast.status="胸部物理重播失敗";return;}
  breast.wrote=true;++breast.replays;
 }
 bool BreastAnimatorMatches(void* instance){

@@ -9,6 +9,8 @@
 3. Enter a playable scene and press **Num0** to open the EAI panel. Click **Connect to Game** above the tabs.
 4. Use either Endministrator as the controlled character and select a partner from **Partner**. Partners outside the party are spawned automatically.
 
+Use the **−** and **+** buttons beside bone, external model and attachment offset sliders to adjust by 0.1. Integer-only outfit options move one step per click.
+
 Use the launcher sidebar to switch languages, reopen the appearance mod guide, or open the log and data folders. Before launching, disable other first-person or camera mods; if you previously installed EML's DLL autostart, remove it through EML first.
 
 ## Import FBX or VMD

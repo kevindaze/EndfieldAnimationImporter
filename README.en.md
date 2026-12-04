@@ -36,6 +36,16 @@ Press **Num0** or **Esc** to return to the game.
 
 Use **Rename** or **Delete** under **Paired Animations**. Deleting a pair clears its hotkeys and keeps the source animations in the library. To support another partner with the same pair, switch characters, recalibrate, and click **Add Support for Current Partner**. After recalibrating a supported partner, click **Update Current Partner Parameters**. Enable **Enable Cross-Character Animation Reuse** to play with a partner who has no saved parameters.
 
+### Share all paired animations
+
+Open **Module Settings → Paired Animations**, select **Export All Paired Animations**, and share the ZIP. The recipient selects **Import Paired Animations** and opens the ZIP directly. Pairs, character-specific calibration, and referenced clips are appended to the library. Assign hotkeys locally after importing. Install any EFMI appearances used by the pair separately.
+
+### Play multiple pairs in one scene
+
+Assign paired animations to numpad slots, then turn on **Group Scene Mode** at the bottom of **Module Settings**. Choose a partner, return to the game, stand where you want the pair to appear, and press **Num 1–9**. Move or choose another partner before spawning the next pair. Earlier pairs keep playing.
+
+Use **Remove Last Pair** to remove pairs in reverse order. Turning off Group Scene Mode clears the generated pairs.
+
 ### Save or share a clip
 
 Play the animation, open **Trim Animation** below the timeline, and mark the start and end. The clip must be at least 0.2 seconds long. Click **Save Animation** to add it to your library. To share a file, use **Save Clip As** and load the JSON through **Animation Import → Import Partner JSON**.

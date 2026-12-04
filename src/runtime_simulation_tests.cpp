@@ -27,8 +27,34 @@ bool Arm(Object* o){return o&&(o->name.find("UpArmTwist")!=std::string::npos||o-
 PoseMath::Quaternion World(Object* o){return (Arm(o)||o->hierarchical)&&o->parent?PoseMath::Multiply(World(o->parent),o->rotation):o->rotation;}
 PoseMath::Vector3 WorldPosition(Object* o){return (Arm(o)||o->hierarchical)&&o->parent?Handshake::Add(WorldPosition(o->parent),PoseMath::Rotate(World(o->parent),o->position)):o->position;}
 template<class T> void* Box(T value){std::memcpy(boxed,&value,sizeof(value));return boxed;}
+// Minimal visual prefab/Animator graph for simultaneous pair lifetime tests.
+struct GroupVisual {
+ Object model,root{"root"},neck{"Bip001_Neck"},head{"Bip001_Head"},animator,array;
+ bool destroyed=false;
+ explicit GroupVisual(std::string name){
+  model.name=std::move(name);root.children={&neck};neck.parent=&root;neck.children={&head};head.parent=&neck;
+  neck.hierarchical=head.hierarchical=true;head.position={0,1.5f,0};
+ }
+};
+std::vector<std::unique_ptr<GroupVisual>> visuals;
+std::string testResource;Object testPrefab;
+void* BE_CALL GroupString(void*,const char* text){testResource=text;return &testResource;}
 void* BE_CALL Invoke(void*,const void* method,void* self,void** args,void** exception){
  auto key=static_cast<Key>(reinterpret_cast<uintptr_t>(method)-1);auto object=static_cast<Object*>(self);
+ switch(reinterpret_cast<uintptr_t>(method)){
+ case 16001:return Box(true);case 16002:case 16003:return Box(1);
+ case 16004:{auto start=testResource.rfind('/')+1;testPrefab.name=testResource.substr(start,testResource.size()-start-7);return &testPrefab;}
+ case 16005:visuals.push_back(std::make_unique<GroupVisual>(testPrefab.name+"(Clone)"));return &visuals.back()->model;
+ case 16006:for(auto& v:visuals)if(args[0]==&v->model)v->destroyed=true;return nullptr;
+ case 16007:return nullptr;
+ }
+ for(auto& v:visuals){
+  if(key==GoTransform&&self==&v->model)return &v->root;
+  if(key==Components&&self==&v->model)return &v->array;
+  if(key==Length&&self==&v->array)return Box(1);
+  if(key==Item&&self==&v->array)return &v->animator;
+  if(key==ComponentTransform&&self==&v->animator)return &v->root;
+ }
  switch(key){
  case FindCanvases:return &canvasArray;case UiEnabled:return Box(self==&canvasA?canvasAEnabled:canvasBEnabled);case SetUiEnabled:(self==&canvasA?canvasAEnabled:canvasBEnabled)=*static_cast<bool*>(args[0]);return nullptr;case CameraMain:return &camera;case InputRootGroup:return Box(1);case InputGroupEnabled:return Box(gameInputEnabled);case InputToggleAll:gameInputEnabled=*static_cast<bool*>(args[0]);return nullptr;
  case Main:return &entity;case Model:return self==&targetEntity?&targetGo:&go;case ModelGo:return self;
@@ -769,6 +795,71 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
   ClearBreast();leases->release(&yvRoot,id,pose.reverse.lease);
   pose.pins=std::move(savedPosePins);pose.targetModel=savedTargetModel;pose.reverse.root=savedRevRoot;pose.reverse.lease=savedRevLease;
   breast=std::move(savedBreast);breastHooks=savedHooks;spawnedCharacter=std::move(savedSpawn);selectedIdentity=savedSelected;workflow.draft=savedDraft;
+ }
+ {
+  auto saved=spawnContracts;spawnContracts.resolved=true;helpers.string_new=GroupString;
+  uintptr_t method=16001;
+  for(auto* m:{&spawnContracts.ready,&spawnContracts.hash,&spawnContracts.load,&spawnContracts.get,&spawnContracts.clone,&spawnContracts.destroy,&spawnContracts.setActive})m->method_info=reinterpret_cast<void*>(method++);
+  auto beforePins=pins;auto beforeOwners=owners;auto beforeRoot=root.position;
+  presetBank.slots[0]=Presets::Entry{};presetBank.slots[0].enabled=true;
+  auto groupClip=std::make_shared<ImportedAnimation::Clip>();groupClip->id="group_heads";groupClip->duration=.25f;
+  for(int actor:{0,1})groupClip->tracks.push_back({actor,"Bip001_Head",{{0,{},{}},{.25f,PoseMath::Yaw20(),{}}},{}});
+  animationLibrary[groupClip->id]=groupClip;presetBank.slots[0].animation="clip:"+groupClip->id;
+  presetBank.slots[1]=presetBank.slots[0];workflow.draft.target="chr_0004_pelica";groupEnabled=true;
+  TriggerPreset(0);Check(groupCount==1,"first hotkey creates a separate pair");
+  workflow.draft.target="chr_0017_yvonne";root.position.x+=3;TriggerPreset(1);
+  Check(groupCount==2&&visuals.size()==4,"second hotkey appends two new models");
+  if(groupCount==2){
+   Check(groupPairs[0]->entry.target!=groupPairs[1]->entry.target,"each pair keeps its selected partner");
+   Check(groupPairs[0]->playback.root!=groupPairs[1]->playback.root,"independent roots");
+   PumpGroupPairs(.02f);
+   Check(groupCount==2&&groupPairs[0]->playback.placementTime>0&&groupPairs[1]->playback.placementTime>0,"both pair clocks advance");
+   for(int i=0;i<20;++i)PumpGroupPairs(.02f);
+   Check(groupCount==2&&groupPairs[0]->playback.loopCount&&groupPairs[1]->playback.loopCount,"both imported animations keep looping");
+   if(groupCount==2){
+    auto firstRoot=visuals[0]->root.rotation;
+    {GroupScope scope(*groupPairs[1]);auto neutral=visuals[2]->root.rotation;
+     Check(AimGroupRoot({0,0,0},{0,0,1},{1,0,0})&&!PoseMath::SameRotation(visuals[2]->root.rotation,neutral)&&PoseMath::SameRotation(visuals[0]->root.rotation,firstRoot),"attachment rotation only affects its own clone");
+     UndoGroupAim(*groupPairs[1]);Check(PoseMath::SameRotation(neutral,visuals[2]->root.rotation),"group attachment undo restores root");
+    }
+   }
+   RemoveLastGroup();PumpGroupPairs(.02f);
+   Check(groupCount==1&&!visuals[0]->destroyed&&visuals[2]->destroyed&&visuals[3]->destroyed,"remove latest leaves the first pair running");
+  }
+  SetGroupEnabled(false);PumpGroupPairs(.02f);
+  Check(!groupCount&&pins==beforePins&&owners==beforeOwners,"group cleanup releases pins and leases");
+  root.position=beforeRoot;spawnContracts=saved;visuals.clear();
+ }
+ {
+  auto temp=std::filesystem::temp_directory_path()/("eai-pair-test-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
+  auto previousAppData=_wgetenv(L"LOCALAPPDATA");std::wstring environment=previousAppData?previousAppData:L"";
+  std::filesystem::create_directories(temp);SetEnvironmentVariableW(L"LOCALAPPDATA",temp.c_str());
+  try{
+   auto dir=PanelSettingsPath().parent_path()/"Animations";std::filesystem::create_directories(dir);
+   std::ifstream fixture(INTERACTION_EXAMPLE_PATH);auto data=Presets::Json::parse(fixture);
+   std::string key=data.at("id");auto source=dir/(key+".json");
+   animationOrder.clear();animationLibrary.clear();pairedAnimations={};
+   Check(ImportAnimation(data),"archive source clip imported");{std::ofstream file(source);file<<data.dump();}
+   Presets::Entry entry;entry.enabled=true;entry.animation="clip:"+key;
+   auto first=pairedAnimations.Create(entry,"original");entry.target="chr_0017_yvonne";
+   Check(pairedAnimations.Add(first,entry),"archive test includes partner variant");
+   auto original=pairedAnimations.Encode();auto bank=presetBank.Encode();
+   auto archive=temp/L"分享.zip";ExportPairArchive(archive);
+   data["name"]="local name";{std::ofstream file(source);file<<data.dump();}ImportAnimation(data);
+   ImportPairArchive(archive);
+   Check(pairedAnimations.pairs.size()==2&&pairedAnimations.Encode()["items"][0]==original["items"][0]&&presetBank.Encode()==bank,"archive append preserves original pair and hotkeys");
+   const auto& added=pairedAnimations.pairs.back();
+   Check(added.id!=first&&added.base.animation!=entry.animation&&added.variants.size()==2&&added.variants.at(entry.target).animation==added.base.animation,"conflicting clip and pair IDs remapped in all variants");
+   Check(animationLibrary.at(key)->name=="local name"&&animationLibrary.contains(added.base.animation.substr(5)),"existing source survives name collision");
+   animationLibrary.clear();animationOrder.clear();pairedAnimations={};std::filesystem::remove_all(dir);
+   ImportPairArchive(archive);
+   Check(pairedAnimations.pairs.size()==1&&animationLibrary.contains(key)&&std::filesystem::exists(source),"fresh machine needs no original source files");
+   auto count=animationLibrary.size();auto snapshot=pairedAnimations.Encode();
+   PairZip::Package bad;bad.Add(L"/pairs.json",snapshot.dump());bad.Save(temp/"bad.zip");
+   bool rejected=false;try{ImportPairArchive(temp/"bad.zip");}catch(...){rejected=true;}
+   Check(rejected&&pairedAnimations.Encode()==snapshot&&animationLibrary.size()==count,"missing ZIP dependency leaves libraries unchanged");
+  }catch(const std::exception& e){std::fprintf(stderr,"ZIP test: %s\\n",e.what());Check(false,"portable pair archive round trip");}
+  SetEnvironmentVariableW(L"LOCALAPPDATA",environment.empty()?nullptr:environment.c_str());std::filesystem::remove_all(temp);
  }
  MoanContactGrace grace;
  Check(!grace.Active(true,false,100)&&grace.Active(true,true,101),"moan starts only after contact");

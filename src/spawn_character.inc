@@ -48,6 +48,19 @@ bool RemoveSpawnedCharacter(){
  spawnedCharacter.pins.reset();spawnedCharacter.object=spawnedCharacter.main=spawnedCharacter.mainModel=nullptr;spawnedCharacter.identity.clear();targetsPending=true;boneCatalog.clear();++boneGeneration;
  return true;
 }
+void* CreateVisualPrefab(Pins& local,const std::string& identity,std::string& status){
+ // Conventional postmodel path; the runtime index and returned asset name are authoritative.
+ auto resourcePath="assets/beyond/dynamicassets/gameplay/actors/postmodels/characters/"+identity+"_postmodel.prefab";
+ auto path=local.Keep(runtime->string_new(runtime->context,resourcePath.c_str()));
+ void* hashArgs[]{path};auto boxedHash=local.Keep(SpawnInvoke(spawnContracts.hash,nullptr,hashArgs));auto hash=boxedHash?runtime->object_unbox(runtime->context,boxedHash):nullptr;
+ if(!hash){status="找不到所選幹員的模型資源索引";return nullptr;}
+ uint8_t category=0;void* loadArgs[]{hash,spawnContracts.gameObject.type_object,&category};auto boxedHandle=local.Keep(SpawnInvoke(spawnContracts.load,nullptr,loadArgs));auto handle=boxedHandle?runtime->object_unbox(runtime->context,boxedHandle):nullptr;
+ auto prefab=handle?local.Keep(SpawnInvoke(spawnContracts.get,handle)):nullptr;
+ if(!Living(prefab)||!ObjectName(prefab).starts_with(identity+"_postmodel")){status="幹員模型載入失敗；目前客戶端可能未包含此資源";return nullptr;}
+ void* cloneArgs[]{prefab};auto object=local.Keep(SpawnInvoke(spawnContracts.clone,nullptr,cloneArgs));
+ if(!Living(object)){status="幹員模型建立失敗";return nullptr;}
+ return object;
+}
 void PumpSpawnCharacter(){
  if(spawnedCharacter.object){auto main=Call(Main);auto model=main?Call(Model,main):nullptr;auto go=model?Call(ModelGo,model):nullptr;
   if(!Living(spawnedCharacter.object)||main!=spawnedCharacter.main||go!=spawnedCharacter.mainModel){if(!RemoveSpawnedCharacter())return;spawnedCharacter.status="場景或主控已變更，生成角色已移除";}}
@@ -61,19 +74,11 @@ void PumpSpawnCharacter(){
  auto main=local.Keep(Call(Main));auto model=main?local.Keep(Call(Model,main)):nullptr;auto go=model?local.Keep(Call(ModelGo,model)):nullptr;auto transform=Living(go)?local.Keep(Call(GoTransform,go)):nullptr;
  PoseMath::Vector3 position{};PoseMath::Quaternion rotation{};
  if(!transform||!Value(Position,transform,position)||!Value(WorldRotation,transform,rotation)||!PoseMath::Normalize(rotation)){spawnedCharacter.status="請先進入可操作的遊戲場景";return;}
- // Conventional postmodel path; the runtime index and returned asset name are authoritative.
- auto resourcePath="assets/beyond/dynamicassets/gameplay/actors/postmodels/characters/"+spawnedCharacter.selected+"_postmodel.prefab";
- auto path=local.Keep(runtime->string_new(runtime->context,resourcePath.c_str()));
- void* hashArgs[]{path};auto boxedHash=local.Keep(SpawnInvoke(spawnContracts.hash,nullptr,hashArgs));auto hash=boxedHash?runtime->object_unbox(runtime->context,boxedHash):nullptr;
- if(!hash){spawnedCharacter.status="找不到所選幹員的模型資源索引";return;}
- uint8_t category=0;void* loadArgs[]{hash,spawnContracts.gameObject.type_object,&category};auto boxedHandle=local.Keep(SpawnInvoke(spawnContracts.load,nullptr,loadArgs));auto handle=boxedHandle?runtime->object_unbox(runtime->context,boxedHandle):nullptr;
- auto prefab=handle?local.Keep(SpawnInvoke(spawnContracts.get,handle)):nullptr;
- if(!Living(prefab)||!ObjectName(prefab).starts_with(spawnedCharacter.selected+"_postmodel")){spawnedCharacter.status="幹員模型載入失敗；目前客戶端可能未包含此資源";return;}
- void* cloneArgs[]{prefab};auto object=local.Keep(SpawnInvoke(spawnContracts.clone,nullptr,cloneArgs));
- if(!Living(object)){spawnedCharacter.status="幹員模型建立失敗";return;}
- spawnedCharacter.pins=std::make_unique<Pins>();spawnedCharacter.object=spawnedCharacter.pins->Keep(object);spawnedCharacter.main=spawnedCharacter.pins->Keep(main);spawnedCharacter.mainModel=spawnedCharacter.pins->Keep(go);
+ auto object=CreateVisualPrefab(local,spawnedCharacter.selected,spawnedCharacter.status);
+ if(!object)return;
+ spawnedCharacter.pins=std::make_unique<Pins>();spawnedCharacter.pins->handles.swap(local.handles);spawnedCharacter.object=object;spawnedCharacter.main=spawnedCharacter.pins->Keep(main);spawnedCharacter.mainModel=spawnedCharacter.pins->Keep(go);
  // Keep the prefab and resource handle alive for the lifetime of the visual instance.
- spawnedCharacter.pins->Keep(prefab);spawnedCharacter.pins->Keep(boxedHandle);
+
  bool off=false,on=true,ok=false;void* disable[]{&off};SpawnInvoke(spawnContracts.setActive,object,disable);
  auto output=local.Keep(Call(GoTransform,object));position=Handshake::Add(position,PoseMath::Rotate(rotation,{0,0,2.f}));
  if(!spawnedCharacter.object||!output||!WriteValue(SetPosition,output,position)||!WriteValue(SetWorldRotation,output,PoseMath::Multiply(rotation,PoseMath::YawPitch(180,0)))){RemoveSpawnedCharacter();spawnedCharacter.status="生成角色定位失敗";return;}

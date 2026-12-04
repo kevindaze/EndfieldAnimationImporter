@@ -28,6 +28,7 @@
 #include "imported_animation.h"
 #include "workflow_settings.h"
 #include "paired_animations.h"
+#include "pair_zip.h"
 #include "operator_roster.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -74,6 +75,12 @@ struct GlobalSoundSettings {
  }
 } soundSettings;
 float animationSpeed=1.f;
+bool groupEnabled=false;
+size_t groupCount=0;
+void* groupMainModel=nullptr;
+void* groupPartnerModel=nullptr;
+void SpawnGroupPair(int index);
+bool AimGroupRoot(PoseMath::Vector3 pivot,PoseMath::Vector3 tip,PoseMath::Vector3 aimed);
 int activePreset=-1,pendingPreset=-1,pendingStart=-1;
 std::map<int,std::string> targetChoices;
 std::string panelBaseline;bool currentUiSettings=false;
@@ -309,9 +316,9 @@ void ApplyBoneLayer(){if(!pose.pins)return;for(auto& b:pose.fullBones){if(b.info
 void ClearBreast();
 void ResetAttachmentPlayback();
 void StopPose(const char* reason,bool mainThread){
- if(mainThread){ClearBreast();ResetAttachmentPlayback();}
+ if(mainThread){if(!groupMainModel)ClearBreast();ResetAttachmentPlayback();}
  if(!pose.pins){calibrationMode=false;return;}
- StoreTimeline();StoreTimeline(true);pendingMainSeek.reset();pendingSeek.reset();
+ if(!groupMainModel){StoreTimeline();StoreTimeline(true);pendingMainSeek.reset();pendingSeek.reset();}
  bool layerClean=RemoveBoneLayer(mainThread);
  bool placementClean=RestorePlacement(pose.placement,mainThread,pose.lease);
  placementClean=RestorePlacement(pose.partnerPlacement,mainThread,pose.reverse.lease)&&placementClean;
@@ -325,7 +332,7 @@ void StopPose(const char* reason,bool mainThread){
  clean=clean&&reverseClean&&placementClean&&armClean&&layerClean;
  Log(std::string("Head test stopped: ")+reason+(clean?"; override removed":"; restoration not verified, animator must resume"));
  Event(clean?"off":"off_restoration_unverified");pose=Pose{};const bool wasPreset=activePreset>=0;activePreset=-1;calibrationMode=false;
- if(wasPreset)ApplyDraftAttachment();
+ if(wasPreset&&!groupMainModel)ApplyDraftAttachment();
 }
 void StopAnimationActor(int actor){
  if(!pose.pins)return;if(!RemoveBoneLayer(true)){StopPose("actor layer restore failed",true);return;}
@@ -381,14 +388,15 @@ void* Squad(Pins& pins,int& count){
 bool BindLookTarget(Pose& candidate){
  if(!lookContracts){Log("LookAt unavailable: squad/position/rotation contracts missing");Event("lookat_unavailable");return false;}
  auto& pins=*candidate.pins;int count=0;auto manager=Squad(pins,count);int matches=0;
- EachPartner(pins,[&](void* entity,void* go,int slot){
+ auto bind=[&](void* entity,void* go,int slot){
   if(!selectedIdentity.empty()){if(Presets::Identity(ObjectName(go))!=selectedIdentity)return;}
   else if(selectedSlot>=0){if(slot!=selectedSlot||ObjectName(go)!=selectedModel)return;}
   else if(Presets::Identity(ObjectName(go))!="chr_0004_pelica")return;
   auto root=pins.Keep(Call(GoTransform,go));auto head=FindBodyHead(root,pins);
   if(!head)return;
   candidate.targetEntity=entity;candidate.targetModel=go;candidate.targetHead=head;++matches;
- });
+ };
+ if(groupPartnerModel)bind(nullptr,groupPartnerModel,-1);else EachPartner(pins,bind);
  candidate.parent=pins.Keep(Call(Parent,candidate.head));
  if(matches!=1||!Living(candidate.parent)){Log("LookAt refused: unique instantiated Endministrator head not found in squad");Event("target_missing_or_ambiguous");return false;}
  PoseMath::Vector3 from{},to{};PoseMath::Quaternion rootRotation{};float yaw=0,pitch=0;
@@ -400,6 +408,7 @@ bool BindLookTarget(Pose& candidate){
 }
 bool TargetValid(){
  if(!Living(pose.targetModel)||!Living(pose.targetHead)||!Living(pose.parent))return false;
+ if(groupPartnerModel)return pose.targetModel==groupPartnerModel;
  if(!pose.targetEntity)return pose.targetModel==GeneratedPartner(Presets::Identity(ObjectName(pose.targetModel)));
  Pins pins;int count=0;auto manager=Squad(pins,count);
  for(int i=0;manager&&i<count;++i){void* args[]{&i};auto entity=Call(Member,manager,args);if(entity!=pose.targetEntity)continue;
@@ -418,14 +427,14 @@ void* BodyRoot(void* model,Pins& pins){
 #include "arm_twists.inc"
 void DetectAdministrator(){Pins pins;auto entity=pins.Keep(Call(Main));auto model=entity?pins.Keep(Call(Model,entity)):nullptr;auto go=model?pins.Keep(Call(ModelGo,model)):nullptr;auto detected=Living(go)?Presets::Identity(ObjectName(go)):std::string{};if(detected==lastControlled)return;auto previous=lastControlled;lastControlled=detected;if(Presets::Administrator(detected)){if(workflow.draft.controlled!=detected){if(pose.pins)StopPose("administrator changed",true);boneTarget.Reset(0);workflow.draft.attachment.reset();workflow.draft.ryuAttachment.reset();ApplyDraftAttachment();boneCatalog.clear();++boneGeneration;Grip::Settings defaults;std::copy_n(defaults.values.begin(),21,gripTarget.values.begin());}workflow.draft.controlled=detected;workflow.draft.bones=boneTarget;workflow.draft.grip=gripTarget;}workflow.Invalidate();if(host&&host->emit){auto data=Presets::Json{{"type","controlled_changed"},{"controlled",Presets::Administrator(detected)?detected:std::string{}},{"workflow",Workflow::EntryJson(workflow.draft)}}.dump();host->emit(host->context,data.c_str());}}
 bool BeginPose(Mode mode=Mode::HeadTest){
- ClearBreast();
+ if(!groupMainModel)ClearBreast();
  ResetAttachmentPlayback();
  if(!poseContracts||!leases){Log("Head test unavailable: pose contracts or pose leases missing");Event("unavailable");return false;}
  Pose candidate;candidate.pins=std::make_unique<Pins>();auto& pins=*candidate.pins;
  candidate.entity=pins.Keep(Call(Main));
  // Entity is a managed gameplay object, not a UnityEngine.Object.
  if(!candidate.entity){Log("Head test: no controlled Gameplay character");Event("no_character");return false;}
- auto model=pins.Keep(Call(Model,candidate.entity));candidate.model=model?pins.Keep(Call(ModelGo,model)):nullptr;
+ auto model=pins.Keep(Call(Model,candidate.entity));candidate.model=groupMainModel?pins.Keep(groupMainModel):model?pins.Keep(Call(ModelGo,model)):nullptr;
  if(!Living(candidate.model)||!Presets::Administrator(Presets::Identity(ObjectName(candidate.model)))){
   Log("Head test refused: control an Endministrator model first");Event("control_endminf_first");return false;
  }
@@ -617,7 +626,8 @@ bool BeginPose(Mode mode=Mode::HeadTest){
  for(auto& b:candidate.customBones)b.lease=b.root==candidate.root?candidate.lease:candidate.reverse.lease;
  for(auto& a:candidate.arms)a.lease=a.root==candidate.root?candidate.lease:candidate.reverse.lease;
  for(auto& f:candidate.fingers)f.lease=f.root==candidate.root?candidate.lease:candidate.reverse.lease;
- if(candidate.clip)candidate.rangeEnd=candidate.clip->duration;candidate.started=GetTickCount64();pendingSeek.reset();pendingMainSeek.reset();pose=std::move(candidate);
+ if(candidate.clip)candidate.rangeEnd=candidate.clip->duration;candidate.started=GetTickCount64();if(!groupMainModel){pendingSeek.reset();pendingMainSeek.reset();}pose=std::move(candidate);
+ if(groupMainModel)return true;
  if(mode==Mode::Custom){bool changed=false;for(auto& bone:pose.customBones)if(!bone.referenceKey.empty()&&(bone.holdPosition||bone.holdRotation)){const auto& key=bone.referenceKey;if(!skeletonReferences.contains(key)){PoseMath::Vector3 position{};if(Value(LocalPosition,bone.bone,position)){skeletonReferences[key]={bone.holdPosition?bone.heldPosition:position,bone.rest};changed=true;}}}if(changed&&!SavePanelSettings())Log("Skeleton reference cache save failed; retained for this session");sceneAuditPending=true;++sceneRevision;Log("Playback reference "+EncodeSkeletonReferences().dump());Event("custom_animation_on");return true;}
  if(mode==Mode::Handshake){Log("Handshake contact IK ON; fixed calibration, measured shoulder alignment, 20s contact hold; palm proxy needs visual verification");Event("handshake_preview_on");return true;}
  Log(mode==Mode::HeadTest?"Head test ON: local yaw +20 degrees":mode==Mode::LookAt?"LookAt ON: Female Endministrator -> selected squad character":mode==Mode::Mutual?"Mutual LookAt ON: both leases acquired":"Standing PREVIEW ON: visual roots only, 1.2m spacing, 10 seconds; move to stop");Event(mode==Mode::HeadTest?"on":mode==Mode::LookAt?"lookat_on":mode==Mode::Mutual?"mutual_lookat_on":"standing_preview_on");return true;
@@ -662,7 +672,7 @@ void AuditScene(){
 void ApplyPose(float dt=1.0f/60){
  if(!pose.pins)return;
  if(IsPlaced(pose.mode)){
-  if(pose.mode==Mode::Custom&&(sceneAuditPending||GetTickCount64()<=sceneAuditUntil)){Value(Position,pose.reverse.root,sceneBefore);sceneBeforeActors=SceneActors();}
+  if(!groupMainModel&&pose.mode==Mode::Custom&&(sceneAuditPending||GetTickCount64()<=sceneAuditUntil)){Value(Position,pose.reverse.root,sceneBefore);sceneBeforeActors=SceneActors();}
   if(!TargetValid()||!leases->owns(pose.root,id,pose.lease)||!leases->owns(pose.reverse.root,id,pose.reverse.lease)){
    StopPose("standing target/ownership invalid",true);return;
   }
@@ -794,19 +804,21 @@ bool PrepareCalibration(Presets::Entry entry){
   if(host&&host->emit){auto json=Presets::Json{{"type","calibration_target_selected"},{"target",entry.target},{"target_name",CharacterNames::Name(entry.target)}}.dump();host->emit(host->context,json.c_str());}}
  return true;
 }
-bool PreparePreset(int index){
- if(index<0||index>=9)return false;auto entry=presetBank.slots[index];
+bool ResolvePreset(int index,Presets::Entry& entry){
+ if(index<0||index>=9)return false;entry=presetBank.slots[index];
  if(!entry.enabled){Event("preset_slot_disabled");return false;}
  if(auto pair=pairedAnimations.Find(entry.pairId);pair&&!PairedAnimations::SameSources(entry,pair->base))entry.pairId.clear();
  if(!entry.pairId.empty()){Presets::Entry resolved;if(!pairedAnimations.Resolve(entry.pairId,workflow.draft.target,partnerAnimationReuse,resolved)){Event("paired_animation_missing");return false;}entry=resolved;}
  else if(entry.animation.starts_with("clip:")&&!workflow.draft.target.empty()){auto clip=animationLibrary.find(entry.animation.substr(5));if(clip!=animationLibrary.end()&&clip->second->absolute&&clip->second->targetActor==1&&entry.target!=workflow.draft.target){if(partnerAnimationReuse)entry.target=workflow.draft.target;}}
- return PrepareEntry(entry);
+ return true;
 }
+bool PreparePreset(int index){Presets::Entry entry;return ResolvePreset(index,entry)&&PrepareEntry(entry);}
 #include "timeline_edit.inc"
 #include "paired_runtime.inc"
 void PresetEvent(int index,bool running){if(!host||!host->emit)return;auto& entry=presetBank.slots[index];auto data=Presets::Json{{"type",running?"preset_started":"preset_applied"},{"preset_index",index},{"controlled",entry.controlled},{"target",selectedIdentity.empty()?entry.target:selectedIdentity},{"animation",entry.animation},{"grip_values",gripTarget.Encode()}}.dump();host->emit(host->context,data.c_str());}
 void TriggerPreset(int index){
  if(index<0||index>=int(presetBank.slots.size()))return;
+ if(groupEnabled){SpawnGroupPair(index);return;}
  pendingPreview=false;pendingTimeline=false;pendingSelectionStop=false;pendingSeek.reset();calibrationMode=false;
  if(pose.pins&&activePreset==index){StopPose("preset toggle",true);activePreset=-1;return;}
  if(!presetBank.slots[index].enabled){Event("preset_slot_disabled");return;}
@@ -957,6 +969,7 @@ void FollowReport(){
 #include "fbx_import.inc"
 #include "mouth_contact_runtime.inc"
 #include "ahegao_expression_runtime.inc"
+#include "group_playback.inc"
 void __fastcall Detour(void* instance,float dt,void* method){
  if(next)next(instance,dt,method);
  if(!active.load())return;
@@ -982,7 +995,8 @@ void __fastcall Detour(void* instance,float dt,void* method){
  UpdateInteractionVoice(pose.pins&&pose.mode==Mode::Custom&&!pose.scrubbing&&
   ((!pose.partnerStopped&&!pose.clipPaused)||(pose.controlledClip&&!pose.mainStopped&&!pose.mainPaused)), ahegao.weights.burstLeft>0.f);
  PumpAttachmentMarker();
- if(pairedUiPending&&host&&host->emit){pairedUiPending=false;auto update=Presets::Json{{"partner_status",panelStatus},{"mouth_contact",AttachmentState()},{"expression",ExpressionJson()},{"ahegao",AhegaoJson()},{"paired",PairedState()},{"operator_roster",OperatorState()},{"workflow",Workflow::EntryJson(workflow.draft)},{"preset_bank",presetBank.Encode()}}.dump();host->emit(host->context,update.c_str());}
+ PumpGroupPairs(dt);
+ if(pairedUiPending&&host&&host->emit){pairedUiPending=false;auto update=Presets::Json{{"partner_status",panelStatus},{"group",{{"enabled",groupEnabled},{"count",groupCount}}},{"mouth_contact",AttachmentState()},{"expression",ExpressionJson()},{"ahegao",AhegaoJson()},{"paired",PairedState()},{"operator_roster",OperatorState()},{"workflow",Workflow::EntryJson(workflow.draft)},{"preset_bank",presetBank.Encode()}}.dump();host->emit(host->context,update.c_str());}
  static ULONGLONG lastTimeline=0;if(GetTickCount64()-lastTimeline>=150){lastTimeline=GetTickCount64();auto payload=Presets::Json{{"type","timeline"},{"mouth_contact",AttachmentState()},{"expression",ExpressionJson()},{"ahegao",AhegaoJson()},{"free_camera",FreeCameraJson()},{"spawn_character",SpawnCharacterJson()},{"breast_physics",BreastJson()},{"timeline",TimelineJson()},{"controlled_timeline",TimelineJson(true)}}.dump();if(host&&host->emit)host->emit(host->context,payload.c_str());}
  if(targetsPending.exchange(false))Targets();if(bonesPending){bonesPending=false;ScanBoneCatalog();}PumpFbxImport();
  if(movementPending.exchange(false))MovementReport();
@@ -1029,7 +1043,7 @@ void ReadSavedGrip(const char* configuration){if(!configuration)return;try{auto 
 BE_Result BE_CALL Initialize(const BE_ThirdPartyHostV1* provided,const char* configuration){
  if(!provided||provided->version!=1||provided->struct_size<sizeof(*provided)||!provided->log||!provided->reply)return BE_Result_ContractMismatch;
  const bool offline=provided->platform&&std::string_view(provided->platform)=="eai-offline";
- std::lock_guard lock(gate);EaiPose::ownership.Clear();leases=EaiPose::GetApi();host=provided;targetChoices.clear();selectedSlot=-1;selectedModel.clear();selectedIdentity.clear();boneTarget=Bones::Settings{};presetBank=Presets::Bank{};presetKeys.fill(true);activePreset=-1;pendingPreset=-1;pendingStart=-1;targetsPending=false;active=true;pending=false;restoreRequested=false;armed=false;keyDown=false;unityThread=0;
+ std::lock_guard lock(gate);EaiPose::ownership.Clear();leases=EaiPose::GetApi();host=provided;groupEnabled=false;groupCount=0;targetChoices.clear();selectedSlot=-1;selectedModel.clear();selectedIdentity.clear();boneTarget=Bones::Settings{};presetBank=Presets::Bank{};presetKeys.fill(true);activePreset=-1;pendingPreset=-1;pendingStart=-1;targetsPending=false;active=true;pending=false;restoreRequested=false;armed=false;keyDown=false;unityThread=0;
  wchar_t path[32768]{};HMODULE module=nullptr;
  if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&Initialize),&module)&&GetModuleFileNameW(module,path,32768)){
   // Log beside the local DLL; inability to write is reported, never redirected to game files.
@@ -1043,7 +1057,7 @@ BE_Result BE_CALL Initialize(const BE_ThirdPartyHostV1* provided,const char* con
  bool loadedA=handshakeA.Load(moduleFolder/"motions/18.asf",moduleFolder/"motions/18_01.amc");
  bool loadedB=handshakeB.Load(moduleFolder/"motions/19.asf",moduleFolder/"motions/19_01.amc");
  Log(std::string("Handshake source assets: ")+(loadedA&&loadedB?"loaded":"unavailable"));
- Log("EndfieldAnimationImporter 3.9.5 initialized; follow research is read-only; verified preview modes retained");
+ Log("EndfieldAnimationImporter 3.11.0 initialized; follow research is read-only; verified preview modes retained");
  if(!offline){
   cameraDither.retryAt=0;
   cameraDither.reportedMissing=cameraDither.reportedFault=false;
@@ -1499,6 +1513,13 @@ BE_Result BE_CALL Message(const char* request,const char* body){
   if(command=="timeline_get"){auto text=Presets::Json{{"timeline",TimelineJson()},{"controlled_timeline",TimelineJson(true)}}.dump();return host->reply(host->context,request,BE_Result_Ok,text.c_str());}
   if(command=="timeline_action"){const std::map<std::string,InteractionPanel::Action> actions{{"seek",InteractionPanel::Action::Seek},{"step",InteractionPanel::Action::Step},{"in",InteractionPanel::Action::MarkIn},{"out",InteractionPanel::Action::MarkOut},{"reset",InteractionPanel::Action::RangeReset},{"loop",InteractionPanel::Action::RangeLoop},{"toggle",InteractionPanel::Action::Pause}};auto found=actions.find(payload.at("action").get<std::string>());bool ok=found!=actions.end()&&TimelineAction(found->second,payload.value("index",0),payload.value("time",0.f),mainActor);auto text=Presets::Json{{"timeline",TimelineJson()},{"controlled_timeline",TimelineJson(true)},{"status",ok?"timeline_updated":"invalid_timeline_action"}}.dump();return host->reply(host->context,request,ok?BE_Result_Ok:BE_Result_InvalidArgument,text.c_str());}
   if(command=="animation_slice"){if(!SelectedTimelineActive(mainActor))return host->reply(host->context,request,BE_Result_NotReady,"{\"status\":\"play_fbx_first\"}");auto name=payload.at("name").get<std::string>();bool ok=!name.empty()&&name.size()<=160&&ImportAnimation(ImportedAnimation::Slice(*SelectedTimelineClip(mainActor),DraftTimeline(mainActor).start,DraftTimeline(mainActor).end,"slice_"+std::to_string(GetTickCount64()),name));return host->reply(host->context,request,ok?BE_Result_Ok:BE_Result_InvalidArgument,ok?"{\"status\":\"animation_imported\"}":"{\"status\":\"invalid_slice\"}");}
+  if(command=="group_get"||command=="group_set"||command=="group_remove"){
+   if(command=="group_set")SetGroupEnabled(payload.at("enabled").get<bool>());
+   if(command=="group_remove")RemoveLastGroup();
+   auto body=Presets::Json{{"enabled",groupEnabled},{"count",groupCount}}.dump();
+   return host->reply(host->context,request,BE_Result_Ok,body.c_str());
+  }
+  if(command=="pair_export_picker"||command=="pair_import_picker"){bool ok=InteractionPanel::RequestPairPicker(command=="pair_export_picker");return host->reply(host->context,request,ok?BE_Result_Ok:BE_Result_NotReady,"{}");}
   if(command=="animation_save_picker"){bool ok=SelectedTimelineActive(mainActor)&&InteractionPanel::RequestAnimationSavePicker(mainActor);return host->reply(host->context,request,ok?BE_Result_Ok:BE_Result_NotReady,"{\"status\":\"save_picker_requested\"}");}
   if(command=="preview_stop"){if(pendingPreviewMain==mainActor)pendingPreview=false;QueueCalibrationStop(mainActor);return host->reply(host->context,request,BE_Result_Ok,"{\"status\":\"stop_queued\"}");}
   if(command=="preview_play"){if(!hook)return host->reply(host->context,request,BE_Result_NotReady,"{\"status\":\"connect_first\"}");QueueCalibrationPreview(false,mainActor);return host->reply(host->context,request,BE_Result_Ok,"{\"status\":\"preview_queued\"}");}
@@ -1533,6 +1554,7 @@ BE_Result BE_CALL Message(const char* request,const char* body){
  return host->reply(host->context,request,result,response.c_str());
 }
 std::filesystem::path PanelSettingsPath(){wchar_t folder[32768]{};DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",folder,32768);return n&&n<32768?std::filesystem::path(folder)/L"BetterEndfield"/L"Interaction"/L"overlay-settings.json":std::filesystem::path{};}
+#include "pair_transfer.inc"
 bool ImportAnimation(const Presets::Json& data){auto clip=std::make_shared<ImportedAnimation::Clip>();if(!clip->Read(data)||(!animationLibrary.contains(clip->id)&&animationLibrary.size()>=128))return false;
 #ifndef INTERACTION_NO_OVERLAY
  try{auto directory=PanelSettingsPath().parent_path()/L"Animations";if(directory.empty()||PanelSettingsPath().empty())return false;std::filesystem::create_directories(directory);auto path=directory/(clip->id+".json");auto temp=path;temp+=L".tmp";{std::ofstream out(temp,std::ios::binary|std::ios::trunc);out<<data.dump();out.flush();if(!out.good())return false;}if(!MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return false;}catch(...){return false;}
@@ -1579,7 +1601,7 @@ void LoadPanelSettings(){
 #endif
 }
 bool AnimationBindingMismatch(const std::string& clipId,const std::string& character){auto it=animationLibrary.find(clipId.starts_with("clip:")?clipId.substr(5):std::string{});return it!=animationLibrary.end()&&!it->second->targetCharacter.empty()&&!character.empty()&&it->second->targetCharacter!=character;}
-InteractionPanel::Snapshot PanelRead(){std::lock_guard lock(gate);PumpCameraDither();InteractionPanel::Snapshot state;state.spawnCharacterStatus=spawnedCharacter.status;for(auto& [key,name]:CharacterNames::All())if(OperatorRoster::Known(key))state.operatorRoster.push_back({key,OperatorRoster::Male(key),operatorWhitelist.Allows(key)});for(auto& pair:pairedAnimations.pairs){state.pairedIds.push_back(pair.id);state.pairedNames.push_back(pair.name);}auto pairMatch=DraftPair();state.selectedPair=pairMatch?pairMatch->id:std::string{};state.canCreatePair=!pairMatch&&DraftSourcesValid()&&operatorWhitelist.Allows(workflow.draft.target);state.pairRoleSupported=pairMatch&&pairMatch->variants.contains(workflow.draft.target);state.canAddPair=pairMatch&&DraftSourcesValid()&&operatorWhitelist.Allows(workflow.draft.target);state.spawnCharacterSelection=spawnedCharacter.selected;for(auto& [key,name]:CharacterNames::All())if(SpawnableCharacter(key))state.spawnCharacters.push_back(key);state.breastEnabled=breast.enabled;state.breastAutomatic=breast.automatic;state.breastAutomaticMain=breast.automaticMain;state.breastManual=breast.manual;state.breastStatus=breast.status;state.breastDiagnostic=BreastDiagnostics();for(auto& [key,p]:BreastDefaults().items())state.breastCharacters.push_back(key);state.partnerAnimationReuse=partnerAnimationReuse;state.partnerBindingMismatch=AnimationBindingMismatch(workflow.draft.animation,workflow.draft.target);state.mainBindingMismatch=AnimationBindingMismatch(workflow.draft.controlledAnimation,lastControlled);for(auto& p:externalCatalog){std::string line=p.value("name",std::string{})+" · "+p.value("backend",std::string{})+" · "+p.value("status",std::string{});state.externalModels.push_back(line);}state.freeCameraHideUi=freeCamera.hideUi;state.freeCameraEnabled=freeCamera.enabled||freeCamera.request==1;state.freeCameraHotkey=FreeCameraInput::hotkey;state.freeCameraStatus=freeCamera.status;state.animationImportFolders=animationImportFolders;state.syncAnimations=syncAnimations;const auto attachment=AttachmentSettings(workflow.draft);state.attachmentTarget=static_cast<int>(attachment.target);state.attachmentOffsets=attachment.offsets;if(MouthContact::AttachmentMarkerVisible(GetTickCount64(),attachmentMarker.expires))state.attachmentMarker=attachmentMarker.screen;state.pelvicAudioVolume=attachment.volume;state.mouthContactStatus=AttachmentStatus();state.impact=soundSettings.impact;state.wet=soundSettings.wet;state.voice=soundSettings.voice;state.threshold=soundSettings.threshold;state.animationSpeed=animationSpeed;state.expression=ahegao.settings;state.expressionStudio=ahegao.studio;state.expressionRoleId=CurrentExpressionRoleId();state.expressionSmcReady=ahegao.smc.ready;state.expressionAutoRollDeg=ahegao.autoBaseFrame.valid?ahegao.autoBaseFrame.maxRollUpDeg:ahegao.studio.globalMaxRollUpDeg;state.expressionAutoCrossScale=ahegao.autoBaseFrame.valid?ahegao.autoBaseFrame.crossScale:1.f;state.expressionAutoLidScale=ahegao.autoBaseFrame.valid?ahegao.autoBaseFrame.lidCloseScale:1.f;state.expressionBlushMaterials=static_cast<int>(ahegao.blushSlots.size());state.expressionActiveStage=AhegaoExpression::ActiveAutoStage(ahegao.settings,ahegao.weights);state.expressionMouthYielded=ahegao.mouthYielded;state.expressionInserted=mouthContact.insertedDuringPlayback;state.showExpressionGauge=ahegao.settings.autoLink&&!ahegao.studio.previewEnabled&&pose.pins&&pose.mode==Mode::Custom;state.expressionPleasure=ahegao.weights.pleasure;state.expressionClimax=ahegao.weights.climax;state.ahegaoEnabled=ahegao.settings.AnyEnabled();state.ahegaoStatus=ahegao.status;state.appearanceKeysBlocked=AppearanceKeysBlocked();state.externalReloadKey=efmiScan.reloadKey;int externalIndex=0;for(auto& m:efmiScan.mods){InteractionPanel::ExternalMod mod;mod.name=m.name;mod.file=EfmiBridge::Utf8(m.file);for(auto& c:m.controls)mod.controls.push_back({externalIndex++,mod.file+"|"+c.binding,c.name,c.binding,c.low,c.high,c.value,c.integer,c.dirty});for(auto& mesh:m.meshes){state.externalMeshes.push_back({int(state.externalMeshes.size()),EfmiBridge::Utf8(m.file)+"|"+mesh.name,EfmiBridge::Utf8(m.file),EfmiBridge::MeshLabel(mesh.name),mesh.reason,mesh.supported,mesh.values});}state.externalMods.push_back(std::move(mod));}for(auto& e:efmiScan.errors)state.externalErrors.push_back(e);auto timeline=TimelineJson();state.timelineTime=timeline["time"];state.timelineDuration=timeline["duration"];state.rangeStart=timeline["start"];state.rangeEnd=timeline["end"];state.rangeLoop=timeline["loop"];state.timelineActive=timeline["active"];state.clipPaused=timeline["paused"];state.playbackTime=state.timelineDuration>0?std::to_string(state.timelineTime)+" / "+std::to_string(state.timelineDuration)+(state.clipPaused?" 秒 · 暫停":" 秒 · 播放中"):"未選擇匯入動畫";auto mainTimeline=TimelineJson(true);state.mainTime=mainTimeline["time"];state.mainDuration=mainTimeline["duration"];state.mainStart=mainTimeline["start"];state.mainEnd=mainTimeline["end"];state.mainRangeLoop=mainTimeline["loop"];state.mainActive=mainTimeline["active"];state.mainPaused=mainTimeline["paused"];state.mainLoop=controlledLoop;state.mainSupport=controlledSupport;state.mainAnimation=workflow.draft.controlledAnimation;state.loopEnabled=calibrationLoop;state.nativeAnimationImport=nativeAnimationImport;if(!nativeAnimationImport)state.blenderFolder=BlenderDisplayFolder();state.supportMode=supportTarget;state.fbxAction=fbxManagerAction;state.scaleAvailable=methods[LocalScale].resolved.method_info&&methods[SetLocalScale].resolved.method_info;for(auto& b:boneCatalog)state.bones.push_back({b.key,b.name,b.group,b.actor,boneTarget.Get(b.key)});state.connected=hook!=0;state.calibration=calibrationMode;state.hotkeys=presetBank.enabled;state.active=pose.pins?activePreset:-1;state.grip=gripTarget.values;for(auto& key:animationOrder){state.animations.push_back("clip:"+key);state.animationNames.push_back(animationLibrary.at(key)->name);state.animationActors.push_back(animationLibrary.at(key)->targetActor);}state.controlled=Presets::Administrator(lastControlled)?lastControlled:std::string{};state.draftTarget=workflow.draft.target;state.draftAnimation=workflow.draft.animation;state.prepared=workflow.ready;state.exportPath=lastExportPath;if(workflow.ready)state.exportJson=Workflow::Export(workflow.prepared).dump(2);state.status=LiveMeshError();if(state.status.empty())state.status=panelStatus;const std::map<std::string,std::string> labels{{"paired_animation_missing","配對動畫不存在，請重新指定快捷鍵"},{"preset_partner_reuse_disabled","請勾選啟用角色動畫互用，或選擇此設定的校準角色"},{"controlled_animation_missing","主控動畫缺失，請先導入或選擇有效的主控動畫"},{"support_bone_missing","互動角色缺少所選支點骨架，請更新全部骨架或選不固定"},{"support_update_failed","支撐更新失敗，動畫已停止，請查看日誌"},{"preview_start_failed_check_log","播放啟動失敗，請查看模組日誌"},{"configured_bone_missing","設定中的骨架不存在，請更新骨架或還原預設"},{"bone_catalog_too_large","骨架掃描超過上限，無法啟動"},{"off","互動已停止並還原"},{"off_restoration_unverified","已停止，還原未確認"},{"handshake_preview_on","握手正在執行"},{"standing_preview_on","站位正在執行"},{"mutual_lookat_on","雙向對視正在執行"},{"lookat_on","LookAt 正在執行"},{"contact_unreachable","手臂無法觸及，互動已停止"},{"preset_target_missing_or_ambiguous","找不到預設互動角色"},{"preset_controlled_character_mismatch","主控與預設不符，請切換對應管理員"}};auto status=labels.find(panelStatus);if(status!=labels.end())state.status=status->second;for(int i=0;i<9;++i){auto& p=presetBank.slots[i];state.slots[i]={p.enabled,p.name,p.target,p.animation,p.controlledAnimation,p.controlledPose=="imported",p.pairId};}for(auto& [identity,name]:CharacterNames::All())if(operatorWhitelist.Allows(identity))state.targets.push_back(identity);return state;}
+InteractionPanel::Snapshot PanelRead(){std::lock_guard lock(gate);PumpCameraDither();InteractionPanel::Snapshot state;state.groupEnabled=groupEnabled;state.groupCount=int(groupCount);state.spawnCharacterStatus=spawnedCharacter.status;for(auto& [key,name]:CharacterNames::All())if(OperatorRoster::Known(key))state.operatorRoster.push_back({key,OperatorRoster::Male(key),operatorWhitelist.Allows(key)});for(auto& pair:pairedAnimations.pairs){state.pairedIds.push_back(pair.id);state.pairedNames.push_back(pair.name);}auto pairMatch=DraftPair();state.selectedPair=pairMatch?pairMatch->id:std::string{};state.canCreatePair=!pairMatch&&DraftSourcesValid()&&operatorWhitelist.Allows(workflow.draft.target);state.pairRoleSupported=pairMatch&&pairMatch->variants.contains(workflow.draft.target);state.canAddPair=pairMatch&&DraftSourcesValid()&&operatorWhitelist.Allows(workflow.draft.target);state.spawnCharacterSelection=spawnedCharacter.selected;for(auto& [key,name]:CharacterNames::All())if(SpawnableCharacter(key))state.spawnCharacters.push_back(key);state.breastEnabled=breast.enabled;state.breastAutomatic=breast.automatic;state.breastAutomaticMain=breast.automaticMain;state.breastManual=breast.manual;state.breastStatus=breast.status;state.breastDiagnostic=BreastDiagnostics();for(auto& [key,p]:BreastDefaults().items())state.breastCharacters.push_back(key);state.partnerAnimationReuse=partnerAnimationReuse;state.partnerBindingMismatch=AnimationBindingMismatch(workflow.draft.animation,workflow.draft.target);state.mainBindingMismatch=AnimationBindingMismatch(workflow.draft.controlledAnimation,lastControlled);for(auto& p:externalCatalog){std::string line=p.value("name",std::string{})+" · "+p.value("backend",std::string{})+" · "+p.value("status",std::string{});state.externalModels.push_back(line);}state.freeCameraHideUi=freeCamera.hideUi;state.freeCameraEnabled=freeCamera.enabled||freeCamera.request==1;state.freeCameraHotkey=FreeCameraInput::hotkey;state.freeCameraStatus=freeCamera.status;state.animationImportFolders=animationImportFolders;state.syncAnimations=syncAnimations;const auto attachment=AttachmentSettings(workflow.draft);state.attachmentTarget=static_cast<int>(attachment.target);state.attachmentOffsets=attachment.offsets;if(MouthContact::AttachmentMarkerVisible(GetTickCount64(),attachmentMarker.expires))state.attachmentMarker=attachmentMarker.screen;state.pelvicAudioVolume=attachment.volume;state.mouthContactStatus=AttachmentStatus();state.impact=soundSettings.impact;state.wet=soundSettings.wet;state.voice=soundSettings.voice;state.threshold=soundSettings.threshold;state.animationSpeed=animationSpeed;state.expression=ahegao.settings;state.expressionStudio=ahegao.studio;state.expressionRoleId=CurrentExpressionRoleId();state.expressionSmcReady=ahegao.smc.ready;state.expressionAutoRollDeg=ahegao.autoBaseFrame.valid?ahegao.autoBaseFrame.maxRollUpDeg:ahegao.studio.globalMaxRollUpDeg;state.expressionAutoCrossScale=ahegao.autoBaseFrame.valid?ahegao.autoBaseFrame.crossScale:1.f;state.expressionAutoLidScale=ahegao.autoBaseFrame.valid?ahegao.autoBaseFrame.lidCloseScale:1.f;state.expressionBlushMaterials=static_cast<int>(ahegao.blushSlots.size());state.expressionActiveStage=AhegaoExpression::ActiveAutoStage(ahegao.settings,ahegao.weights);state.expressionMouthYielded=ahegao.mouthYielded;state.expressionInserted=mouthContact.insertedDuringPlayback;state.showExpressionGauge=ahegao.settings.autoLink&&!ahegao.studio.previewEnabled&&pose.pins&&pose.mode==Mode::Custom;state.expressionPleasure=ahegao.weights.pleasure;state.expressionClimax=ahegao.weights.climax;state.ahegaoEnabled=ahegao.settings.AnyEnabled();state.ahegaoStatus=ahegao.status;state.appearanceKeysBlocked=AppearanceKeysBlocked();state.externalReloadKey=efmiScan.reloadKey;int externalIndex=0;for(auto& m:efmiScan.mods){InteractionPanel::ExternalMod mod;mod.name=m.name;mod.file=EfmiBridge::Utf8(m.file);for(auto& c:m.controls)mod.controls.push_back({externalIndex++,mod.file+"|"+c.binding,c.name,c.binding,c.low,c.high,c.value,c.integer,c.dirty});for(auto& mesh:m.meshes){state.externalMeshes.push_back({int(state.externalMeshes.size()),EfmiBridge::Utf8(m.file)+"|"+mesh.name,EfmiBridge::Utf8(m.file),EfmiBridge::MeshLabel(mesh.name),mesh.reason,mesh.supported,mesh.values});}state.externalMods.push_back(std::move(mod));}for(auto& e:efmiScan.errors)state.externalErrors.push_back(e);auto timeline=TimelineJson();state.timelineTime=timeline["time"];state.timelineDuration=timeline["duration"];state.rangeStart=timeline["start"];state.rangeEnd=timeline["end"];state.rangeLoop=timeline["loop"];state.timelineActive=timeline["active"];state.clipPaused=timeline["paused"];state.playbackTime=state.timelineDuration>0?std::to_string(state.timelineTime)+" / "+std::to_string(state.timelineDuration)+(state.clipPaused?" 秒 · 暫停":" 秒 · 播放中"):"未選擇匯入動畫";auto mainTimeline=TimelineJson(true);state.mainTime=mainTimeline["time"];state.mainDuration=mainTimeline["duration"];state.mainStart=mainTimeline["start"];state.mainEnd=mainTimeline["end"];state.mainRangeLoop=mainTimeline["loop"];state.mainActive=mainTimeline["active"];state.mainPaused=mainTimeline["paused"];state.mainLoop=controlledLoop;state.mainSupport=controlledSupport;state.mainAnimation=workflow.draft.controlledAnimation;state.loopEnabled=calibrationLoop;state.nativeAnimationImport=nativeAnimationImport;if(!nativeAnimationImport)state.blenderFolder=BlenderDisplayFolder();state.supportMode=supportTarget;state.fbxAction=fbxManagerAction;state.scaleAvailable=methods[LocalScale].resolved.method_info&&methods[SetLocalScale].resolved.method_info;for(auto& b:boneCatalog)state.bones.push_back({b.key,b.name,b.group,b.actor,boneTarget.Get(b.key)});state.connected=hook!=0;state.calibration=calibrationMode;state.hotkeys=presetBank.enabled;state.active=pose.pins?activePreset:-1;state.grip=gripTarget.values;for(auto& key:animationOrder){state.animations.push_back("clip:"+key);state.animationNames.push_back(animationLibrary.at(key)->name);state.animationActors.push_back(animationLibrary.at(key)->targetActor);}state.controlled=Presets::Administrator(lastControlled)?lastControlled:std::string{};state.draftTarget=workflow.draft.target;state.draftAnimation=workflow.draft.animation;state.prepared=workflow.ready;state.exportPath=lastExportPath;if(workflow.ready)state.exportJson=Workflow::Export(workflow.prepared).dump(2);state.status=LiveMeshError();if(state.status.empty())state.status=panelStatus;const std::map<std::string,std::string> labels{{"paired_animation_missing","配對動畫不存在，請重新指定快捷鍵"},{"preset_partner_reuse_disabled","請勾選啟用角色動畫互用，或選擇此設定的校準角色"},{"controlled_animation_missing","主控動畫缺失，請先導入或選擇有效的主控動畫"},{"support_bone_missing","互動角色缺少所選支點骨架，請更新全部骨架或選不固定"},{"support_update_failed","支撐更新失敗，動畫已停止，請查看日誌"},{"preview_start_failed_check_log","播放啟動失敗，請查看模組日誌"},{"configured_bone_missing","設定中的骨架不存在，請更新骨架或還原預設"},{"bone_catalog_too_large","骨架掃描超過上限，無法啟動"},{"off","互動已停止並還原"},{"off_restoration_unverified","已停止，還原未確認"},{"handshake_preview_on","握手正在執行"},{"standing_preview_on","站位正在執行"},{"mutual_lookat_on","雙向對視正在執行"},{"lookat_on","LookAt 正在執行"},{"contact_unreachable","手臂無法觸及，互動已停止"},{"preset_target_missing_or_ambiguous","找不到預設互動角色"},{"preset_controlled_character_mismatch","主控與預設不符，請切換對應管理員"}};auto status=labels.find(panelStatus);if(status!=labels.end())state.status=status->second;for(int i=0;i<9;++i){auto& p=presetBank.slots[i];state.slots[i]={p.enabled,p.name,p.target,p.animation,p.controlledAnimation,p.controlledPose=="imported",p.pairId};}for(auto& [identity,name]:CharacterNames::All())if(operatorWhitelist.Allows(identity))state.targets.push_back(identity);return state;}
 void PanelExecute(InteractionPanel::Command command){std::lock_guard lock(gate);if(!active||!host)return;using A=InteractionPanel::Action;bool mainActor=InteractionPanel::MainAction(command.action);int index=command.index;bool bankChanged=false;try{
  switch(command.action){
  case A::FreeCameraToggle:
@@ -1667,6 +1689,16 @@ void PanelExecute(InteractionPanel::Command command){std::lock_guard lock(gate);
  case A::Preview:if(hook){QueueCalibrationPreview(false,mainActor);panelStatus="播放已排隊，等待 Gameplay 更新";}else panelStatus="請先連接入口";break;
  case A::Prepare:SavePairedDraft(false);break;
  case A::PairAddSupport:SavePairedDraft(true);break;
+ case A::GroupToggle:SetGroupEnabled(!groupEnabled);break;
+ case A::GroupRemove:RemoveLastGroup();break;
+ case A::PairExport:case A::PairImport:{
+  try{
+   auto path=std::filesystem::path(std::u8string(command.text.begin(),command.text.end()));
+   if(command.action==A::PairExport){ExportPairArchive(path);panelStatus="已匯出配對動畫 ZIP";}
+   else{ImportPairArchive(path);panelStatus="已追加匯入配對動畫";}
+  }catch(const std::exception& error){panelStatus=error.what();}
+  pairedUiPending=true;break;
+ }
  case A::PairRename:RenamePaired(command.text,command.extraText);break;
  case A::PairDelete:DeletePaired(command.text);break;
  case A::PairSelect:LoadPairedDraft(command.text);break;
@@ -1705,6 +1737,8 @@ void BE_CALL Shutdown(){
  InteractionPanel::Stop();
  {
   std::unique_lock lock(gate);armed=false;
+  groupEnabled=false;
+  if(groupCount){restored.wait_for(lock,std::chrono::milliseconds(500),[]{return !groupCount;});if(groupCount)AbandonGroupPairs();}
   StopCameraDither();
   attachmentMarker=AttachmentMarkerState{};
   delete liveExternalMesh;liveExternalMesh=nullptr;CancelFbxImport();freeCamera.request=0;if(freeCamera.enabled){restored.wait_for(lock,std::chrono::milliseconds(300),[]{return !freeCamera.enabled;});if(freeCamera.enabled){freeCamera.enabled=false;freeCamera.pins.reset();freeCamera.status="自由相機已關閉";}}

@@ -788,3 +788,24 @@ EFMI 重載按鍵：	EFMI Reload Key: 	EFMI 再読み込みキー：
 偏移 Z（cm）	Z Offset (cm)	Z オフセット（cm）
 主控動畫設定不合法	Invalid controlled animation settings	操作キャラのアニメーション設定が無効です
 匯入處理器已切換，但保存失敗	Import engine changed but could not be saved	インポートエンジンを変更しましたが、保存できませんでした
+匯出全部配對動畫	Export All Paired Animations	ペアアニメーションを一括エクスポート
+匯入已配對動畫	Import Paired Animations	ペアアニメーションをインポート
+已匯出配對動畫 ZIP	Paired animations exported to ZIP	ペアアニメーションをZIPに書き出しました
+已追加匯入配對動畫	Paired animations added to the library	ペアアニメーションを一覧に追加しました
+群P模式	Group Scene Mode	グループ再生
+刪除最後一組	Remove Last Pair	最後のペアを削除
+已生成群P動畫	Group pair spawned	グループにペアを追加しました
+配對 ZIP 清單無效	Invalid paired animation archive	ペアアニメーションのZIPが無効です
+配對動畫缺少來源：	Missing animation source: 	モーションが見つかりません：
+配對動畫來源無效	Invalid animation source	モーションデータが無効です
+無法讀寫配對 ZIP	Could not read or write the paired animation ZIP	ZIPの読み書きに失敗しました
+動畫庫已達 128 個片段上限	Animation library reached its 128-clip limit	ライブラリの上限（128クリップ）に達しました
+配對 ZIP 資料過大	The paired animation archive is too large	ZIPのデータが大きすぎます
+配對 ZIP 讀取不完整	Incomplete ZIP read	ZIPを最後まで読み込めませんでした
+配對 ZIP 寫入不完整	Incomplete ZIP write	ZIPを最後まで書き込めませんでした
+無法建立配對 ZIP	Could not create the ZIP	ZIPを作成できません
+無法保存配對 ZIP	Could not save the ZIP	ZIPを保存できません
+無法保存動畫來源	Could not save the animation source	モーションデータを保存できません
+無法保存配對清單	Could not save the paired animation list	ペア一覧を保存できません
+主控角色與配對動畫不符	The controlled character does not match this pair	操作キャラがペア設定と一致しません
+角色生成接口或所選角色不可用	Selected character or spawning is unavailable	選択したキャラを生成できません

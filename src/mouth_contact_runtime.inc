@@ -273,19 +273,22 @@ void RefreshMouthBaseline(){
 }
 
 bool PublishMouthFollow(PoseMath::Vector3 pivot,PoseMath::Quaternion rotation){
- if(!ConnectMouthRenderer())return false;
+ if(groupMainModel&&mouthContact.target!=MouthContact::Attachment::Mouth)return true;
+ if(!groupMainModel&&!ConnectMouthRenderer())return false;
  auto& bytes=mouthContact.followBytes;
  bytes=mouthContact.sourceBytes;
  for(size_t i=0;i<mouthContact.vertices.size();++i){
-  if(mouthContact.rotationWeights[i]<=0)continue;
+  const float weight=groupMainModel?1.f:mouthContact.rotationWeights[i];
+  if(weight<=0)continue;
   const auto offset=mouthContact.vertices[i];
   PoseMath::Vector3 source{ExternalMesh::Get<float>(bytes,offset),ExternalMesh::Get<float>(bytes,offset+4),
                            ExternalMesh::Get<float>(bytes,offset+8)};
-  auto point=MouthContact::RotateAttachedVertex(pivot,rotation,source,mouthContact.rotationWeights[i]);
+  auto point=MouthContact::RotateAttachedVertex(pivot,rotation,source,weight);
   ExternalMesh::Put<float>(bytes,offset,point.x);
   ExternalMesh::Put<float>(bytes,offset+4,point.y);
   ExternalMesh::Put<float>(bytes,offset+8,point.z);
  }
+ if(groupMainModel)return true;
  if(!mouthContact.submit(mouthContact.bufferFile.c_str(),mouthContact.followBytes.data(),
                         static_cast<UINT>(mouthContact.followBytes.size())))return false;
  if(!mouthContact.submitted){
@@ -853,7 +856,7 @@ void PumpMouth(float dt){
  auto pivot=point(geometry.base,*rootMesh),tip=point(geometry.tip,*mesh);
  Probe probe{bufferWorld(pivot),bufferWorld(tip)};
  RefreshMouthBaseline();
- const bool rendererReady=ConnectMouthRenderer();
+ const bool rendererReady=groupMainModel||ConnectMouthRenderer();
  auto origin=bufferWorld({});
  auto x=Subtract(bufferWorld({1,0,0}),origin);
  auto y=Subtract(bufferWorld({0,1,0}),origin);
@@ -867,7 +870,7 @@ void PumpMouth(float dt){
  const auto publish=[&]{
   const auto& r=mouthContact.followRotation;
   const bool rotated=r.x*r.x+r.y*r.y+r.z*r.z>1e-7f;
-  const bool published=rotated&&PublishMouthFollow(pivot,r);
+  const bool published=rotated&&(!groupMainModel||AimGroupRoot(probe.base,probe.tip,bufferWorld(RotateAround(pivot,r,tip))))&&PublishMouthFollow(pivot,r);
   if(!published&&(!mouthContact.following||mouthContact.submitted)){
    const bool keepEngaged=mouthContact.following&&!rotated;
    ReleaseMouthFollow();

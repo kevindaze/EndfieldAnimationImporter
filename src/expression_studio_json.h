@@ -6,7 +6,7 @@
 
 namespace AhegaoExpression {
 
-inline nlohmann::json EncodeStudioJson(const StudioState& studio, std::string_view versionStr = "3.9.5") {
+inline nlohmann::json EncodeStudioJson(const StudioState& studio, std::string_view versionStr = "3.11.0") {
  using Json = nlohmann::json;
  auto r3 = [](float v) { return std::round(static_cast<double>(v) * 1000.0) / 1000.0; };
 
@@ -184,7 +184,7 @@ inline bool DecodeStudioJson(const nlohmann::json& doc, StudioState& outStudio) 
  return true;
 }
 
-inline bool SaveStudioFile(const std::filesystem::path& path, const StudioState& studio, std::string_view versionStr = "3.9.5") {
+inline bool SaveStudioFile(const std::filesystem::path& path, const StudioState& studio, std::string_view versionStr = "3.11.0") {
  try {
   if (path.empty()) return false;
   if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());

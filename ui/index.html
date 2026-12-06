@@ -48,6 +48,7 @@
 <div id="pageSound" role="tabpanel" hidden><section><h2>聲音設定</h2>
 <label class="row"><span>啪啪聲音量（%）</span><input type="range" id="soundImpact" min="0" max="100"><output id="soundImpactValue"></output></label>
 <label class="row"><span>口交水聲音量（%）</span><input type="range" id="soundWet" min="0" max="100"><output id="soundWetValue"></output></label>
+<label class="row"><span>高潮音效音量（%）</span><input type="range" id="soundClimax" min="0" max="100"><output id="soundClimaxValue"></output></label>
 <label>人聲 <select id="soundVoice"><option value="0">關閉</option><option value="1">少女</option><option value="2">御姐</option></select></label>
 <p role="status" id="soundStatus"></p></section></div>
 <div id="pageCamera" role="tabpanel" hidden><section><h2>自由相機</h2><label>啟用／關閉快捷鍵：<select id="freeCameraHotkey"></select></label><label><input id="freeCameraHideUi" type="checkbox">啟動相機時隱藏遊戲UI</label><button id="freeCameraReset">重設相機位置</button><p id="freeCameraStatus" role="status"></p><p class="hint">WASD 移動；E 上升／Q 下降；按住滑鼠右鍵調整方向。</p><p class="hint">啟用時攔截遊戲操作；開啟面板時暫停相機操作。</p><p class="hint">關閉自由相機返回遊戲視角；失去焦點時自動關閉。</p></section></div>
@@ -106,7 +107,7 @@ async function loadExternalModels(){const reply=await send('external_models_get'
 async function loadBones(){let offset=0,generation=null,nodes=[];do{const reply=await send('bones_get',{offset});if(!Array.isArray(reply.bones))return;if(generation===null)generation=reply.generation;if(generation!==reply.generation)throw Error('骨架已更新，請重新掃描');scaleAvailable=reply.scale_available;nodes.push(...reply.bones);offset+=reply.bones.length;if(offset>=reply.total)break;if(!reply.bones.length)throw Error('骨架分頁未完成')}while(true);boneNodes=nodes;boneGeneration=generation;for(const node of nodes)node.values=boneOffsets[node.key]?.slice()||node.values;renderFullBones();await loadExternalModels();document.getElementById('boneStatus').textContent='已取得 '+nodes.length+' 個實際節點；展開骨架可調整位移、旋轉、縮放。'}
 document.getElementById('boneFilter').oninput=renderFullBones;document.getElementById('refreshBones').onclick=e=>action(e.currentTarget,()=>send('bones_scan'));
 function switchPage(animation){const page=animation===true?'Animations':animation===false?'Settings':animation==='Sound'?'Sound':animation==='Camera'?'Camera':animation==='Expression'?'Expression':animation==='Breast'?'Breast':animation==='Spawn'?'Spawn':'External';for(const name of ['Animations','Settings','External','Expression','Sound','Camera','Breast','Spawn']){document.getElementById('page'+name).hidden=name!==page;document.getElementById('tab'+name).setAttribute('aria-selected',String(name===page))}}
-const soundFields={impact:'soundImpact',wet:'soundWet',voice:'soundVoice',threshold:'soundThreshold'};
+const soundFields={impact:'soundImpact',wet:'soundWet',climax:'soundClimax',voice:'soundVoice',threshold:'soundThreshold'};
 function renderSound(settings){
  if(!settings)return;
  for(const [field,id] of Object.entries(soundFields)){

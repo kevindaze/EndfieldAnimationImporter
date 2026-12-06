@@ -388,6 +388,42 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
  Object rightThigh{"Bip001_R_Thigh",&legsPelvis,{}, {},{.12f,0,0}},rightCalf{"Bip001_R_Calf",&rightThigh,{}, {},{0,-.45f,.04f}},rightFoot{"Bip001_R_Foot",&rightCalf,{}, {},{0,-.45f,-.04f}};
  for(auto o:{&legsPelvis,&leftThigh,&leftCalf,&leftFoot,&rightThigh,&rightCalf,&rightFoot})o->hierarchical=true;
  legsPelvis.children={&leftThigh,&rightThigh};leftThigh.children={&leftCalf};leftCalf.children={&leftFoot};rightThigh.children={&rightCalf};rightCalf.children={&rightFoot};targetRoot.children.push_back(&legsPelvis);
+ {
+  Object toe{"Bip001_L_Toe0",&leftFoot};
+  toe.rotation=Handshake::XYZ(0,0,-85);
+  leftFoot.children.push_back(&toe);
+  auto clip=absolute;
+  auto& tracks=clip["actors"][0]["tracks"];
+  tracks=Presets::Json::array();
+  auto add=[&](const char* name,float start,float end){
+   auto key=[](float time,float degrees){
+    auto q=Handshake::XYZ(0,0,degrees);
+    return Presets::Json{{"time",time},{"rotation",{q.x,q.y,q.z,q.w}}};
+   };
+   tracks.push_back({{"bone",name},{"keys",Presets::Json::array({key(0,start),key(2,end)})}});
+  };
+  add("Bip001_L_Foot",-40,-50);
+  add("Bip001_L_Toe0",-35,-35);
+  auto initial=toe.rotation;
+  for(bool animated:{false,true}){
+   clip["id"]=animated?"eai_vmd_animated_foot":"eai_vmd_legacy_foot";
+   if(animated){
+    const auto neutral=Handshake::XYZ(0,0,-35),bent=Handshake::XYZ(0,0,-25);
+    tracks[1]["toe_neutral"]={neutral.x,neutral.y,neutral.z,neutral.w};
+    tracks[1]["keys"][1]["rotation"]={bent.x,bent.y,bent.z,bent.w};
+   }
+   Check(ImportAnimation(clip),"VMD shoe test imports");
+   selectedClip=clip["id"].get<std::string>();
+   Check(BeginPose(Mode::Custom),"VMD shoe test binds");
+   pose.clipPaused=true;pose.scrubbing=true;pose.clipTime=1;
+   ApplyPose(0);
+   Check(PoseMath::SameRotation(leftFoot.rotation,Handshake::XYZ(0,0,-45)),"ankle follows the unmodified clip");
+   Check(PoseMath::SameRotation(toe.rotation,Handshake::XYZ(0,0,animated?-80:-85)),"toe preserves the shoe shape plus authored flexion");
+   StopPose("shoe test restore",true);
+   Check(PoseMath::SameRotation(toe.rotation,initial)&&PoseMath::SameRotation(leftFoot.rotation,{}),"shoe restores after stop");
+  }
+  leftFoot.children.clear();
+ }
  auto supportRootBefore=targetRoot.position;auto supportClip=absolute;supportClip["id"]="support_test";supportClip["actors"][0]["tracks"]=Presets::Json::array();
  for(auto name:{"Bip001_L_Thigh","Bip001_L_Calf","Bip001_R_Thigh","Bip001_R_Calf"}){auto q=Handshake::XYZ(std::string(name).ends_with("Calf")?-45.f:std::string(name).find("_L_")!=std::string::npos?30.f:20.f,0,0);supportClip["actors"][0]["tracks"].push_back({{"bone",name},{"keys",Presets::Json::array({{{"time",0},{"rotation",{q.x,q.y,q.z,q.w}}},{{"time",2},{"rotation",{q.x,q.y,q.z,q.w}}}})}});}
  Check(ImportAnimation(supportClip),"support clip imports");selectedClip="support_test";
@@ -817,11 +853,9 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
    for(int i=0;i<20;++i)PumpGroupPairs(.02f);
    Check(groupCount==2&&groupPairs[0]->playback.loopCount&&groupPairs[1]->playback.loopCount,"both imported animations keep looping");
    if(groupCount==2){
-    auto firstRoot=visuals[0]->root.rotation;
-    {GroupScope scope(*groupPairs[1]);auto neutral=visuals[2]->root.rotation;
-     Check(AimGroupRoot({0,0,0},{0,0,1},{1,0,0})&&!PoseMath::SameRotation(visuals[2]->root.rotation,neutral)&&PoseMath::SameRotation(visuals[0]->root.rotation,firstRoot),"attachment rotation only affects its own clone");
-     UndoGroupAim(*groupPairs[1]);Check(PoseMath::SameRotation(neutral,visuals[2]->root.rotation),"group attachment undo restores root");
-    }
+    const auto initial=visuals[2]->root.rotation;
+    PumpGroupPairs(.02f);
+    Check(PoseMath::SameRotation(visuals[2]->root.rotation,initial),"generated main stays oriented during playback");
    }
    RemoveLastGroup();PumpGroupPairs(.02f);
    Check(groupCount==1&&!visuals[0]->destroyed&&visuals[2]->destroyed&&visuals[3]->destroyed,"remove latest leaves the first pair running");

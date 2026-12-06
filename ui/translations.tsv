@@ -767,6 +767,7 @@ JSON 路徑：	JSON Path: 	JSONのパス：
 少女	Light	高めの声
 御姐	Deep	低めの声
 口交水聲音量（%）	Oral wet sound volume (%)	口の水音の音量（%）
+高潮音效音量（%）	Climax SFX volume (%)	絶頂効果音の音量（%）
 高潮門檻（倍）	Climax threshold (×)	絶頂までの閾値（倍率）
 禁用外型模組快捷鍵	Disable appearance mod hotkeys	外見MODのショートカットを無効にする
 嘴部吸附	Mouth Contact	口への吸着

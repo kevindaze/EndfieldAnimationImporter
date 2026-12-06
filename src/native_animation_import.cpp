@@ -323,7 +323,7 @@ Json Retarget(const Motion& motion,const TargetSkeleton& target,const Pose& sour
     const auto origin=Position(motion.Sample(0).at("Bip001_Pelvis"));
     const auto steps=size_t(std::ceil(duration*motion.SampleRate()));
     std::vector<std::vector<Sample>> samples(target.bones.size());
-    std::vector<Matrix> posed(target.bones.size());
+    std::vector<Matrix> posed(target.bones.size()),toeParent(target.bones.size());
     std::vector<std::string> children;
     for (const auto& bone : target.bones) children.push_back(SemanticChild(bone.name));
     size_t trackCount=0;
@@ -345,6 +345,7 @@ Json Retarget(const Motion& motion,const TargetSkeleton& target,const Pose& sour
                 const auto converted=Mul(Mul(conversion,Transform({},delta)),reverse);
                 auto rotation=Unit(ufbx_quat_mul(Rotation(converted),Rotation(bone.bind)));
                 const auto& child=children[i];
+                if constexpr(std::is_same_v<Motion,VmdMotion>) toeParent[i]=Transform(Position(world),rotation,ufbx_matrix_to_transform(&bone.bind).scale);
                 if (!child.empty()&&target.namedBind.contains(child)) {
                     const auto sourceDirection=ufbx_transform_position(&conversion,Sub(Position(source.at(child)),Position(animated)));
                     const auto restDirection=Sub(Position(target.namedBind.at(child)),Position(bone.bind));
@@ -359,7 +360,11 @@ Json Retarget(const Motion& motion,const TargetSkeleton& target,const Pose& sour
             posed[i]=world;
             if (!bone.name.starts_with("Bip001")) continue;
             const auto local=Mul(Inverse(parent),world);
-            const auto q=Rotation(local);
+            auto q=Rotation(local);
+            if constexpr(std::is_same_v<Motion,VmdMotion>){
+                if(bone.name.ends_with("_Toe0")&&bone.parent>=0&&target.namedBind.contains(target.bones[bone.parent].name)&&target.bones[bone.parent].name.ends_with("_Foot"))
+                    q=Rotation(Mul(Inverse(toeParent[bone.parent]),world));
+            }
             const auto p=Position(local);
             samples[i].push_back({float(t),{float(q.x),float(q.y),float(q.z),float(q.w)},
                                          {float(p.x),float(p.y),float(p.z)}});
@@ -374,6 +379,12 @@ Json Retarget(const Motion& motion,const TargetSkeleton& target,const Pose& sour
         keyCount+=keys.size();
         if (keyCount>1000000) throw std::runtime_error("Animation exceeds one million retained keys; split the source animation");
         tracks.push_back({{"bone",name},{"bone_path",target.bones[i].key},{"keys",std::move(keys)}});
+        if constexpr(std::is_same_v<Motion,VmdMotion>){
+            if(name=="Bip001_L_Toe0"||name=="Bip001_R_Toe0"){
+                const auto neutral=Rotation(target.bones[i].local);
+                tracks.back()["toe_neutral"]={neutral.x,neutral.y,neutral.z,neutral.w};
+            }
+        }
     }
     Json clip{{"format","endfield-interaction-animation"},{"version",2},{"rotation_space","absolute_local"},
               {"target_character",character},{"id",id},{"name",label},{"duration",float(duration)},{"distance",1.2f},

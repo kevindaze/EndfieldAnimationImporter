@@ -243,7 +243,7 @@ def body_basis(transforms):
     return Matrix((right, up, forward)).transposed()
 
 
-def retarget_frame(source_bind, source_pose, target_bind, parents, mapping, source_basis, target_basis, height_scale, align_directions=True, initial_source_position=None):
+def retarget_frame(source_bind, source_pose, target_bind, parents, mapping, source_basis, target_basis, height_scale, align_directions=True, initial_source_position=None, preserve_foot_shape=False):
     # Blender is right handed, Unity is left handed. Apply the reflection to
     # ROTATION MATRICES, not by guessing quaternion sign flips per bone.
     reflection = Matrix.Diagonal((1., 1., -1.))
@@ -264,6 +264,7 @@ def retarget_frame(source_bind, source_pose, target_bind, parents, mapping, sour
             prefix+'Hand':prefix+'Finger2',prefix+'Thigh':prefix+'Calf',
             prefix+'Calf':prefix+'Foot',prefix+'Foot':prefix+'Toe0'})
     by_semantic={semantic:key for key,semantic in mapping.items()}
+    toe_parents={k:v for k,v in rotations.items() if preserve_foot_shape and mapping[k].endswith('_Foot')}
     if align_directions:
         for key,semantic in mapping.items():
             child=semantic_children.get(semantic)
@@ -304,6 +305,10 @@ def retarget_frame(source_bind, source_pose, target_bind, parents, mapping, sour
             world.translation = target_bind[key].translation+displacement
         posed[key] = world
         locals[key] = pose_parent.inverted() @ world
+        if parent in toe_parents and mapping.get(key,'').endswith('_Toe0'):
+            original_parent=toe_parents[parent].to_4x4() @ Matrix.Diagonal((*target_bind[parent].to_scale(),1.))
+            original_parent.translation=pose_parent.translation
+            locals[key]=original_parent.inverted() @ world
         visiting.remove(key)
         return world
     for key in target_bind:
@@ -407,7 +412,7 @@ def run(args, loader=None, mapper=None, kind='fbx'):
         source_pose={target:rig.matrix_world @ rig.pose.bones[source].matrix for target,source in source_names.items()}
         if initial_source_position is None:
             initial_source_position=source_pose['Bip001_Pelvis'].translation.copy()
-        local,pelvis_key=retarget_frame(source_bind,source_pose,target_bind,parents,mapping,source_basis,target_basis,height_scale,initial_source_position=initial_source_position)
+        local,pelvis_key=retarget_frame(source_bind,source_pose,target_bind,parents,mapping,source_basis,target_basis,height_scale,initial_source_position=initial_source_position, preserve_foot_shape=(kind=="vmd"))
         for key in samples:
             q=local[key].to_quaternion().normalized()
             if samples[key] and samples[key][-1][1].dot(q)<0:
@@ -433,7 +438,11 @@ def run(args, loader=None, mapper=None, kind='fbx'):
                 if key==pelvis_key:
                     k['position']=[round(v,6) for v in p]
                 keys.append(k)
-            tracks.append({'bone':nodes[key]['name'],'bone_path':key,'keys':keys})
+            track={'bone':nodes[key]['name'],'bone_path':key,'keys':keys}
+            if kind=='vmd' and track['bone'] in ('Bip001_L_Toe0','Bip001_R_Toe0') and parents[key] in target_bind:
+                neutral=(target_bind[parents[key]].inverted() @ target_bind[key]).to_quaternion().normalized()
+                track['toe_neutral']=[neutral.x,neutral.y,neutral.z,neutral.w]
+            tracks.append(track)
         data={'format':'endfield-interaction-animation','version':2,'rotation_space':'absolute_local',
               'target_character':character,'id':clip_id,'name':label,
               'duration':round(end-start,6),'distance':1.2,

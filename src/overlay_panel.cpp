@@ -312,10 +312,12 @@ Add(T(L"更新全部骨架（實際節點）"),Action::BoneScan);if(Group("fullS
   }
  }
  if(page==7){
-  for(int i=0;i<2;++i){
-   Row volume;volume.label=i?T(L"口交水聲音量（%）"):T(L"啪啪聲音量（%）");
+  const wchar_t* labels[]{T(L"啪啪聲音量（%）"),T(L"口交水聲音量（%）"),T(L"高潮音效音量（%）")};
+  const int values[]{snapshot.impact,snapshot.wet,snapshot.climax};
+  for(int i=0;i<3;++i){
+   Row volume;volume.label=labels[i];
    volume.action=Action::SoundVolume;volume.index=i;volume.slider=true;
-   volume.low=0;volume.high=100;volume.step=1;volume.value=float(i?snapshot.wet:snapshot.impact);
+   volume.low=0;volume.high=100;volume.step=1;volume.value=float(values[i]);
    rows.push_back(volume);
   }
   const wchar_t* voices[]{T(L"關閉"),T(L"少女"),T(L"御姐")};

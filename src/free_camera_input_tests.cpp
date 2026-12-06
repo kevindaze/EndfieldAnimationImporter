@@ -47,5 +47,11 @@ int main(){
  check(toggleRequests==3,"a subsequent raw press still toggles");
  rawShortcut(false,true,540);
  auto digitRead=[](int key){return SHORT(key=='2'?0x8000:0);};enabled=true;check(PresetDown(1,digitRead),"camera accepts top-row animation number");keys[VK_NUMPAD3]=true;check(PresetDown(2,[](int){return SHORT(0);}),"camera accepts captured keypad input despite game suppression");enabled=false;check(!PresetDown(1,digitRead),"top-row shortcut stays camera-specific");
+ Clear();hotkey=VK_F9;
+ for(int imeKey:{0x15,0x19,0xE5,0xF0,0xF2,0xF3,0xF4,VK_NUMLOCK,VK_CAPITAL,VK_LSHIFT,VK_RCONTROL})keys[imeKey]=true;
+ check(AllReleased(),"latched JIS/IME/toggle/modifier keys must not trap free camera exit suppression");
+ keys['W']=true;check(!AllReleased(),"held camera movement key keeps release guard active");
+ keys['W']=false;keys[VK_F9]=true;check(!AllReleased(),"held camera hotkey keeps release guard active");
+ keys[VK_F9]=false;check(AllReleased(),"releasing camera keys unlocks input suppression");
  std::puts("PASS: raw keyboard/mouse suppression, bounds, independent shortcut polling");
 }

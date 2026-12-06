@@ -520,7 +520,7 @@ int main(int argc, char** argv) {
   // Character override + JSON round-trip verification.
   studio.globalMaxRollUpDeg = 7.4f;
   studio.characterOverrides.push_back({"chr_0031_mifu", "弭弗", true, 3.4f, 0.82f, 0.55f, 0.95f});
-  const auto encoded = EncodeStudioJson(studio, "3.11.3");
+  const auto encoded = EncodeStudioJson(studio, "3.12.0");
   StudioState decoded{};
   CHECK(DecodeStudioJson(encoded, decoded));
   CHECK(std::abs(decoded.globalMaxRollUpDeg - 7.4f) < 1e-3f);

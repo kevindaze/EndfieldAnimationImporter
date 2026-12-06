@@ -13,18 +13,15 @@ struct GroupPair {
  Grip::Settings smoothedGrip;
  std::string clip,mainClip;
  int slot=-1;
- bool calibration=false,corrected=false,removeRequested=false;
- PoseMath::Vector3 rootPosition{};
- PoseMath::Quaternion rootRotation{};
+ bool calibration=false,removeRequested=false;
 };
 std::vector<std::unique_ptr<GroupPair>> groupPairs;
-GroupPair* currentGroup=nullptr;
 struct GroupScope {
  GroupPair& pair;
  explicit GroupScope(GroupPair& value):pair(value){
-  Exchange();currentGroup=&pair;groupMainModel=pair.main;groupPartnerModel=pair.partner;
+  Exchange();groupMainModel=pair.main;groupPartnerModel=pair.partner;
  }
- ~GroupScope(){currentGroup=nullptr;groupMainModel=nullptr;groupPartnerModel=nullptr;Exchange();}
+ ~GroupScope(){groupMainModel=nullptr;groupPartnerModel=nullptr;Exchange();}
  void Exchange(){
   using std::swap;
   swap(pose,pair.playback);swap(mouthContact,pair.contact);swap(ahegao,pair.expression);
@@ -36,22 +33,88 @@ struct GroupScope {
   swap(gripTarget,pair.entry.grip);swap(gripCurrent,pair.smoothedGrip);swap(calibrationMode,pair.calibration);
  }
 };
-bool AimGroupRoot(PoseMath::Vector3 pivot,PoseMath::Vector3 tip,PoseMath::Vector3 aimed){
- auto& g=*currentGroup;
- if(!Value(Position,pose.root,g.rootPosition)||!Value(WorldRotation,pose.root,g.rootRotation))return false;
- auto delta=MouthContact::AimRotation(Handshake::Sub(tip,pivot),Handshake::Sub(aimed,pivot));
- auto position=Handshake::Add(pivot,PoseMath::Rotate(delta,Handshake::Sub(g.rootPosition,pivot)));
- if(!WriteValue(SetPosition,pose.root,position))return false;
- if(!WriteValue(SetWorldRotation,pose.root,PoseMath::Multiply(delta,g.rootRotation))){
-  WriteValue(SetPosition,pose.root,g.rootPosition);return false;
+// The generated visual is independent of the player. Keep its appearance LOD,
+// Animator, and SkinnedMeshRenderer bounds active when the camera or player moves far or at oblique angles.
+void KeepGroupAppearance(void* visual,Pins& pins){
+ if(!runtime||!runtime->resolve_class||!runtime->resolve_method)return;
+ // Imported clips write bones directly. Lock the clone permanently to LOD0 by
+ // disabling LOD1-3 renderers and the LODGroup itself, preventing Endfield's
+ // LOD switching from hiding LOD0-only EFMI appearances at distance.
+ if(skinnedRenderer.type_object){
+  BE_ResolvedMethodV1 update{},setBounds{},setEnabled{};
+  BE_MethodDescriptorV1 descriptor{core,"UnityEngine","SkinnedMeshRenderer","set_updateWhenOffscreen","System.Boolean","System.Void",1};
+  BE_MethodDescriptorV1 boundsSpec{core,"UnityEngine","SkinnedMeshRenderer","set_localBounds","UnityEngine.Bounds","System.Void",1};
+  BE_MethodDescriptorV1 rendererBoundsSpec{core,"UnityEngine","Renderer","set_localBounds","UnityEngine.Bounds","System.Void",1};
+  BE_MethodDescriptorV1 enabledSpec{core,"UnityEngine","Renderer","set_enabled","System.Boolean","System.Void",1};
+  const bool hasUpdate=runtime->resolve_method(runtime->context,&descriptor,&update)==BE_Result_Ok&&update.method_info;
+  const bool hasBounds=(runtime->resolve_method(runtime->context,&boundsSpec,&setBounds)==BE_Result_Ok&&setBounds.method_info)||
+                       (runtime->resolve_method(runtime->context,&rendererBoundsSpec,&setBounds)==BE_Result_Ok&&setBounds.method_info);
+  const bool hasEnabled=runtime->resolve_method(runtime->context,&enabledSpec,&setEnabled)==BE_Result_Ok&&setEnabled.method_info;
+  if(hasUpdate||hasBounds||hasEnabled){
+   bool enabled=true,disabled=false;void* query[]{skinnedRenderer.type_object,&enabled};
+   auto meshes=pins.Keep(Call(Components,visual,query));
+   int dimension=0,count=0,updated=0,bounded=0,lod0Kept=0,lodHidden=0;void* dim[]{&dimension};
+   void* onArg[]{&enabled};void* offArg[]{&disabled};
+   struct UnityBounds{float cx,cy,cz,ex,ey,ez;} largeBounds{0.f,1.f,0.f,50.f,50.f,50.f};
+   void* boundsArg[]{&largeBounds};
+   if(meshes&&Value(Length,meshes,count,dim)&&count>=0&&count<=512){
+    for(int i=0;i<count;++i){
+     void* index[]{&i};auto mesh=Call(Item,meshes,index);
+     if(!mesh)continue;
+     if(hasEnabled){
+      auto nm=ObjectName(mesh);
+      for(char& ch:nm)if(ch>='A'&&ch<='Z')ch=static_cast<char>(ch-'A'+'a');
+      if(nm.find("lod1")!=std::string::npos||nm.find("lod2")!=std::string::npos||nm.find("lod3")!=std::string::npos){
+       bool ok=false;SpawnInvoke(setEnabled,mesh,offArg,&ok);if(ok)++lodHidden;
+       continue;
+      }
+      if(nm.find("lod0")!=std::string::npos){
+       bool ok=false;SpawnInvoke(setEnabled,mesh,onArg,&ok);if(ok)++lod0Kept;
+      }
+     }
+     if(hasUpdate){bool ok=false;SpawnInvoke(update,mesh,onArg,&ok);if(ok)++updated;}
+     if(hasBounds){bool ok=false;SpawnInvoke(setBounds,mesh,boundsArg,&ok);if(ok)++bounded;}
+    }
+   }
+   Log("Group main skinned renderers: offscreen="+std::to_string(updated)+" bounds="+std::to_string(bounded)+
+       " lod0_kept="+std::to_string(lod0Kept)+" lod123_disabled="+std::to_string(lodHidden));
+  }
  }
- g.corrected=true;return true;
-}
-void UndoGroupAim(GroupPair& g){
- if(g.corrected&&Living(pose.root)){
-  WriteValue(SetPosition,pose.root,g.rootPosition);WriteValue(SetWorldRotation,pose.root,g.rootRotation);
+ if(animator.type_object){
+  BE_ResolvedMethodV1 setCulling{};
+  BE_MethodDescriptorV1 cullSpec{"UnityEngine.AnimationModule.dll","UnityEngine","Animator","set_cullingMode","UnityEngine.AnimatorCullingMode","System.Void",1};
+  if(runtime->resolve_method(runtime->context,&cullSpec,&setCulling)==BE_Result_Ok&&setCulling.method_info){
+   bool inactive=true;void* query[]{animator.type_object,&inactive};
+   auto animators=pins.Keep(Call(Components,visual,query));
+   int dimension=0,count=0,applied=0,alwaysAnimate=0;void* dim[]{&dimension};void* modeArg[]{&alwaysAnimate};
+   if(animators&&Value(Length,animators,count,dim)&&count>=0&&count<=128){
+    for(int i=0;i<count;++i){
+     void* index[]{&i};auto anim=Call(Item,animators,index);bool ok=false;
+     if(anim){SpawnInvoke(setCulling,anim,modeArg,&ok);if(ok)++applied;}
+    }
+   }
+   Log("Group main animators AlwaysAnimate: "+std::to_string(applied));
+  }
  }
- g.corrected=false;
+ BE_ResolvedClassV1 lod{};
+ BE_ResolvedMethodV1 force{},lodSetEnabled{};
+ BE_MethodDescriptorV1 spec{core,"UnityEngine","LODGroup","ForceLOD","System.Int32","System.Void",1};
+ BE_MethodDescriptorV1 lodEnSpec{core,"UnityEngine","LODGroup","set_enabled","System.Boolean","System.Void",1};
+ if(runtime->resolve_class(runtime->context,core,"UnityEngine","LODGroup",&lod)!=BE_Result_Ok||!lod.type_object||
+    runtime->resolve_method(runtime->context,&spec,&force)!=BE_Result_Ok||!force.method_info){Log("Group LOD override unavailable");return;}
+ const bool hasLodEnable=runtime->resolve_method(runtime->context,&lodEnSpec,&lodSetEnabled)==BE_Result_Ok&&lodSetEnabled.method_info;
+ bool inactive=true;void* args[]{lod.type_object,&inactive};
+ auto groups=pins.Keep(Call(Components,visual,args));int dimension=0,count=0;void* dim[]{&dimension};
+ if(!groups||!Value(Length,groups,count,dim)||count<0||count>512)return;
+ int level=0;void* which[]{&level};bool off=false;void* offArg[]{&off};int applied=0,disabledGroups=0;
+ for(int index=0;index<count;++index){
+  void* at[]{&index};auto group=Call(Item,groups,at);bool ok=false;
+  if(group){
+   SpawnInvoke(force,group,which,&ok);if(ok)++applied;
+   if(hasLodEnable){bool dok=false;SpawnInvoke(lodSetEnabled,group,offArg,&dok);if(dok)++disabledGroups;}
+  }
+ }
+ Log("Group main appearance LODs pinned: "+std::to_string(applied)+" disabled="+std::to_string(disabledGroups));
 }
 void DestroyGroupVisual(void* go){
  if(!Living(go))return;
@@ -61,7 +124,7 @@ void DestroyGroupVisual(void* go){
 void DestroyGroup(GroupPair& g){
  if(g.playback.pins){
   GroupScope scope(g);
-  UndoGroupAim(g);ClearAhegao();StopPose("remove generated pair",true);
+  ClearAhegao();StopPose("remove generated pair",true);
  }
  g.audio.Clear();DestroyGroupVisual(g.partner);DestroyGroupVisual(g.main);
 }
@@ -109,6 +172,7 @@ void SpawnGroupPair(int index){
   if(!ok)panelStatus="生成角色定位失敗";
  }
  if(ok){
+  KeepGroupAppearance(g->main,g->pins);
   g->entry=entry;g->smoothedGrip=entry.grip;g->slot=index;
   if(entry.controlledPose=="imported"&&entry.controlledAnimation.starts_with("clip:"))g->mainClip=entry.controlledAnimation.substr(5);
   if(entry.animation.starts_with("clip:"))g->clip=entry.animation.substr(5);else g->clip=g->mainClip;
@@ -128,7 +192,7 @@ void PumpGroupPairs(float dt){
   bool remove=!groupEnabled||g.removeRequested||owner!=g.owner||!Living(g.main)||!Living(g.partner);
   if(!remove){
    GroupScope scope(g);
-   UndoGroupAim(g);RemoveAhegaoLayer();RemoveMouthLayer();
+   RemoveAhegaoLayer();RemoveMouthLayer();
    if(!RemoveBoneLayer(true))remove=true;
    else{
     ApplyPose(dt);

@@ -14,11 +14,20 @@ struct MouthRuntime {
  std::vector<float> contactRayHits;
  std::array<std::vector<float>,3> sectionHits;
  using Submit=BOOL (WINAPI*)(const wchar_t*,const void*,UINT);
+ using SubmitInstance=BOOL (WINAPI*)(const wchar_t*,uint64_t,float,float,float,const void*,UINT);
+ using SetBaseline=BOOL (WINAPI*)(const wchar_t*,const void*,UINT);
+ using SetCamera=void (WINAPI*)(float,float,float);
+ using GetDebug=void (WINAPI*)(int*,int*,float*,float*,float*,ULONGLONG*,ULONGLONG*,UINT*);
  using RenderCount=ULONGLONG (WINAPI*)();
  Submit submit=nullptr;
+ SubmitInstance submitInstance=nullptr;
+ SetBaseline setBaseline=nullptr;
+ SetCamera setCamera=nullptr;
+ GetDebug getDebug=nullptr;
  RenderCount renderCount=nullptr;
+ uint64_t submittedSlot=0;
  FILETIME baselineTime{};
- bool baselineSidecar=false,submitted=false,following=false;
+ bool baselineSidecar=false,baselineSent=false,submitted=false,following=false;
  PoseMath::Quaternion followRotation{};
  ULONGLONG nextBaselineCheck=0,submittedAt=0,lastTrace=0,renderCountAtSubmit=0,faceWrites=0;
  unsigned long long rootAudioPlays=0;
@@ -102,7 +111,7 @@ struct MoanContactGrace {
 struct InteractionAudio {
  IXAudio2* engine=nullptr;
  IXAudio2MasteringVoice* master=nullptr;
- std::array<EffectLane,5> lanes;
+ std::array<EffectLane,6> lanes;
  bool burst=false;
  MoanContactGrace moanGrace;
  void Stop(int index){
@@ -174,9 +183,14 @@ void UpdateInteractionVoice(bool playing,bool burst){
  }else{
   interactionAudio.Stop(3);
  }
- if(playing&&soundSettings.voice&&burst&&!interactionAudio.burst)
-  interactionAudio.Play(4,VoiceClip(L"climax.wav"),100,false);
+ if(playing&&burst&&!interactionAudio.burst){
+  if(soundSettings.voice)interactionAudio.Play(4,VoiceClip(L"climax.wav"),100,false);
+ }
+ if(playing&&!burst&&interactionAudio.burst&&soundSettings.climax){
+  interactionAudio.Play(5,L"climaxBubble.wav",soundSettings.climax,false);
+ }
  if(!playing||!burst||!soundSettings.voice)interactionAudio.Stop(4);
+ if(!playing||!soundSettings.climax)interactionAudio.Stop(5);
  interactionAudio.burst=playing&&burst;
 }
 
@@ -230,20 +244,30 @@ void RemoveMouthLayer(){
 }
 
 void ReleaseMouthFollow(){
- if(mouthContact.submitted&&mouthContact.submit)mouthContact.submit(nullptr,nullptr,0);
+ if(mouthContact.submitted){
+  if(mouthContact.submitInstance&&mouthContact.submittedSlot)
+   mouthContact.submitInstance(nullptr,mouthContact.submittedSlot,0.f,0.f,0.f,nullptr,0);
+  else if(mouthContact.submit)
+   mouthContact.submit(nullptr,nullptr,0);
+ }
  mouthContact.submitted=false;
+ mouthContact.submittedSlot=0;
  mouthContact.following=false;
  mouthContact.followRotation={};
 }
 
 bool ConnectMouthRenderer(){
- if(mouthContact.submit)return true;
+ if(mouthContact.submit||mouthContact.submitInstance)return true;
  auto path=(moduleFolder/"../../runtime/efmi/d3d11.dll").lexically_normal();
  auto library=GetModuleHandleW(path.c_str());
  if(!library)return false;
  mouthContact.submit=reinterpret_cast<MouthRuntime::Submit>(GetProcAddress(library,"EaiSubmitMeshFollow"));
+ mouthContact.submitInstance=reinterpret_cast<MouthRuntime::SubmitInstance>(GetProcAddress(library,"EaiSubmitMeshFollowInstance"));
+ mouthContact.setBaseline=reinterpret_cast<MouthRuntime::SetBaseline>(GetProcAddress(library,"EaiSetMeshFollowBaseline"));
+ mouthContact.setCamera=reinterpret_cast<MouthRuntime::SetCamera>(GetProcAddress(library,"EaiSetMeshFollowCamera"));
+ mouthContact.getDebug=reinterpret_cast<MouthRuntime::GetDebug>(GetProcAddress(library,"EaiGetMeshFollowDebug"));
  mouthContact.renderCount=reinterpret_cast<MouthRuntime::RenderCount>(GetProcAddress(library,"EaiMeshFollowUpdates"));
- return mouthContact.submit!=nullptr;
+ return mouthContact.submit!=nullptr||mouthContact.submitInstance!=nullptr;
 }
 
 void RefreshMouthBaseline(){
@@ -269,16 +293,17 @@ void RefreshMouthBaseline(){
   mouthContact.sourceBytes=std::move(bytes);
   mouthContact.baselineSidecar=exists;
   mouthContact.baselineTime=info.ftLastWriteTime;
+  mouthContact.baselineSent=false;
  }catch(const std::exception& e){Log(std::string("Mouth follow baseline: ")+e.what());}
 }
 
 bool PublishMouthFollow(PoseMath::Vector3 pivot,PoseMath::Quaternion rotation){
- if(groupMainModel&&mouthContact.target!=MouthContact::Attachment::Mouth)return true;
- if(!groupMainModel&&!ConnectMouthRenderer())return false;
+ if(!ConnectMouthRenderer())return false;
+ if(groupMainModel&&!mouthContact.submitInstance)return mouthContact.target==MouthContact::Attachment::Mouth;
  auto& bytes=mouthContact.followBytes;
  bytes=mouthContact.sourceBytes;
  for(size_t i=0;i<mouthContact.vertices.size();++i){
-  const float weight=groupMainModel?1.f:mouthContact.rotationWeights[i];
+  const float weight=mouthContact.rotationWeights[i];
   if(weight<=0)continue;
   const auto offset=mouthContact.vertices[i];
   PoseMath::Vector3 source{ExternalMesh::Get<float>(bytes,offset),ExternalMesh::Get<float>(bytes,offset+4),
@@ -288,9 +313,32 @@ bool PublishMouthFollow(PoseMath::Vector3 pivot,PoseMath::Quaternion rotation){
   ExternalMesh::Put<float>(bytes,offset+4,point.y);
   ExternalMesh::Put<float>(bytes,offset+8,point.z);
  }
- if(groupMainModel)return true;
- if(!mouthContact.submit(mouthContact.bufferFile.c_str(),mouthContact.followBytes.data(),
-                        static_cast<UINT>(mouthContact.followBytes.size())))return false;
+ if(mouthContact.setBaseline&&!mouthContact.baselineSent&&!mouthContact.sourceBytes.empty()){
+  mouthContact.baselineSent=mouthContact.setBaseline(mouthContact.bufferFile.c_str(),mouthContact.sourceBytes.data(),
+                                                     static_cast<UINT>(mouthContact.sourceBytes.size()))!=FALSE;
+ }
+ if(mouthContact.setCamera){
+  auto cam=Call(CameraMain);auto camT=cam?Call(ComponentTransform,cam):nullptr;
+  PoseMath::Vector3 camPos{};
+  if(camT&&Value(Position,camT,camPos)&&PoseMath::Finite(camPos))
+   mouthContact.setCamera(camPos.x,camPos.y,camPos.z);
+ }
+ bool ok=false;
+ if(mouthContact.submitInstance){
+  const uint64_t slotKey=pose.root?static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pose.root)):1ULL;
+  PoseMath::Vector3 rootPos{};
+  const bool hasPos=pose.root&&Living(pose.root)&&Value(Position,pose.root,rootPos)&&PoseMath::Finite(rootPos);
+  const float nanV=std::numeric_limits<float>::quiet_NaN();
+  ok=mouthContact.submitInstance(mouthContact.bufferFile.c_str(),slotKey,
+                                 hasPos?rootPos.x:nanV,hasPos?rootPos.y:nanV,hasPos?rootPos.z:nanV,
+                                 mouthContact.followBytes.data(),
+                                 static_cast<UINT>(mouthContact.followBytes.size()))!=FALSE;
+  if(ok)mouthContact.submittedSlot=slotKey;
+ }else if(mouthContact.submit){
+  ok=mouthContact.submit(mouthContact.bufferFile.c_str(),mouthContact.followBytes.data(),
+                         static_cast<UINT>(mouthContact.followBytes.size()))!=FALSE;
+ }
+ if(!ok)return false;
  if(!mouthContact.submitted){
   mouthContact.submittedAt=GetTickCount64();
   mouthContact.renderCountAtSubmit=mouthContact.renderCount?mouthContact.renderCount():0;
@@ -856,7 +904,7 @@ void PumpMouth(float dt){
  auto pivot=point(geometry.base,*rootMesh),tip=point(geometry.tip,*mesh);
  Probe probe{bufferWorld(pivot),bufferWorld(tip)};
  RefreshMouthBaseline();
- const bool rendererReady=groupMainModel||ConnectMouthRenderer();
+ const bool rendererReady=ConnectMouthRenderer()&&(!groupMainModel||mouthContact.submitInstance!=nullptr);
  auto origin=bufferWorld({});
  auto x=Subtract(bufferWorld({1,0,0}),origin);
  auto y=Subtract(bufferWorld({0,1,0}),origin);
@@ -870,7 +918,7 @@ void PumpMouth(float dt){
  const auto publish=[&]{
   const auto& r=mouthContact.followRotation;
   const bool rotated=r.x*r.x+r.y*r.y+r.z*r.z>1e-7f;
-  const bool published=rotated&&(!groupMainModel||AimGroupRoot(probe.base,probe.tip,bufferWorld(RotateAround(pivot,r,tip))))&&PublishMouthFollow(pivot,r);
+  const bool published=rotated&&PublishMouthFollow(pivot,r);
   if(!published&&(!mouthContact.following||mouthContact.submitted)){
    const bool keepEngaged=mouthContact.following&&!rotated;
    ReleaseMouthFollow();
@@ -932,13 +980,21 @@ void PumpMouth(float dt){
   else mouthContact.status="等待 DIH 靠近吸附點";
   if(now-mouthContact.lastTrace>1500){
    mouthContact.lastTrace=now;
+   std::string dbg;
+   if(mouthContact.getDebug){
+    int cbFound=0,hasPos=0;float ix=0,iy=0,iz=0;ULONGLONG hits=0,misses=0;UINT entries=0;
+    mouthContact.getDebug(&cbFound,&hasPos,&ix,&iy,&iz,&hits,&misses,&entries);
+    dbg=" cb="+std::to_string(cbFound)+" pos="+std::to_string(hasPos)+
+        " max_inst="+std::to_string(static_cast<int>(ix))+
+        " hits="+std::to_string(hits)+" misses="+std::to_string(misses)+" entries="+std::to_string(entries);
+   }
    Log("Attachment follow: target="+std::string(AttachmentKey(mouthContact.target))+
        " gate="+FollowGateName(gate)+" distance_cm="+std::to_string(MouthContact::Length(Subtract(anchor,probe.tip))*100)+
        (pelvic?" reach_cm="+std::to_string(approach.reach*100)+" length_cm="+std::to_string(approach.length*100)+
         " tip_gap_cm="+std::to_string(tipGap*100)+" root_gap_cm="+std::to_string(rootGap*100)+" root_touch="+std::to_string(mouthContact.rootTouching)+
         " audio_plays="+std::to_string(mouthContact.rootAudioPlays):"")+
        " submitted="+std::to_string(published)+" gpu_updates="+
-       std::to_string(mouthContact.renderCount?mouthContact.renderCount():0));
+       std::to_string(mouthContact.renderCount?mouthContact.renderCount():0)+dbg);
   }
   return;
  }

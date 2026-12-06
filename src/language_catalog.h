@@ -398,6 +398,7 @@ inline std::wstring Translate(const std::wstring& text) {
   {L"此槽位已還原預設值",L"Reset current slot to default",L"スロットを初期化しました"},
   {L"此槽臉紅通道已更新",L"Updated slot blush channel",L"スロットの頬染めチャンネルを更新しました"},
   {L"口交水聲音量（%）",L"Oral wet sound volume (%)",L"口の水音の音量（%）"},
+  {L"高潮音效音量（%）",L"Climax SFX volume (%)",L"絶頂効果音の音量（%）"},
   {L"禁用外型模組快捷鍵",L"Disable appearance mod hotkeys",L"外見MODのショートカットを無効にする"},
   {L"主控動畫設定不合法",L"Invalid controlled animation settings",L"操作キャラのアニメーション設定が無効です"},
   {L"已追加匯入配對動畫",L"Paired animations added to the library",L"ペアアニメーションを一覧に追加しました"},

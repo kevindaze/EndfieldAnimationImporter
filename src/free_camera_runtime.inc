@@ -83,8 +83,8 @@ void StopFreeCamera(const char* status="自由相機已關閉"){
  RestoreCameraUi();
  if(freeCamera.inputManager){int group=0;if(Value(InputRootGroup,freeCamera.inputManager,group)&&group==freeCamera.inputGroup)WriteValue(InputToggleAll,freeCamera.inputManager,freeCamera.inputWasEnabled);freeCamera.inputManager=nullptr;}
  if(freeCamera.enabled&&Living(freeCamera.transform)){WriteValue(SetPosition,freeCamera.transform,freeCamera.savedPosition);WriteValue(SetWorldRotation,freeCamera.transform,freeCamera.savedRotation);}
- freeCamera.enabled=false;FreeCameraInput::enabled=false;freeCamera.pins.reset();freeCamera.camera=freeCamera.transform=freeCamera.entity=nullptr;freeCamera.status=status;freeCamera.reset=false;restored.notify_all();
- // Keep game input suppressed until keys held during camera mode are released.
+ freeCamera.enabled=false;FreeCameraInput::enabled=false;FreeCameraInput::blockedSince=GetTickCount64();freeCamera.pins.reset();freeCamera.camera=freeCamera.transform=freeCamera.entity=nullptr;freeCamera.status=status;freeCamera.reset=false;restored.notify_all();
+ // Keep game input suppressed briefly until camera movement/shortcut keys are released.
 }
 bool BeginFreeCamera(){
  if(!hook){freeCamera.status="請先手動連接遊戲入口";return false;}
@@ -97,7 +97,7 @@ bool BeginFreeCamera(){
  freeCamera.inputManager=input;freeCamera.inputGroup=group;freeCamera.inputWasEnabled=wasEnabled;
  freeCamera.camera=camera;freeCamera.transform=transform;freeCamera.entity=pins->Keep(Call(Main));freeCamera.savedPosition=position;freeCamera.savedRotation=rotation;freeCamera.pins=std::move(pins);
  for(int i=1;i<256;++i)if(i!=VK_SHIFT&&i!=VK_CONTROL&&i!=VK_MENU&&(GetAsyncKeyState(i)&0x8000))FreeCameraInput::keys[i]=true;
- FreeCameraInput::mouseX=FreeCameraInput::mouseY=0;FreeCameraInput::focusLost=false;FreeCameraInput::blocked=true;FreeCameraInput::enabled=true;freeCamera.enabled=true;freeCamera.wrote=false;PumpCameraUi();freeCamera.status="自由相機已啟用；遊戲操作已攔截";presetKeys.fill(true);Log("Free camera enabled; raw input and final camera output connected");return true;
+ FreeCameraInput::mouseX=FreeCameraInput::mouseY=0;FreeCameraInput::focusLost=false;FreeCameraInput::blockedSince=0;FreeCameraInput::blocked=true;FreeCameraInput::enabled=true;freeCamera.enabled=true;freeCamera.wrote=false;PumpCameraUi();freeCamera.status="自由相機已啟用；遊戲操作已攔截";presetKeys.fill(true);Log("Free camera enabled; raw input and final camera output connected");return true;
 }
 bool ResetFreeCamera(){
  auto entity=Call(Main);auto model=entity?Call(Model,entity):nullptr;auto go=model?Call(ModelGo,model):nullptr;auto root=go?Call(GoTransform,go):nullptr;PoseMath::Vector3 position{};PoseMath::Quaternion rotation{};
@@ -123,7 +123,7 @@ void PumpFreeCamera(float dt){
  if(FreeCameraInput::escapeRequested.exchange(false)&&freeCamera.enabled)freeCamera.request=0;
  if(freeCamera.request==0){freeCamera.request=-1;StopFreeCamera();}
  if(freeCamera.request==1&&GameFocused()){freeCamera.request=-1;if(!freeCamera.enabled)BeginFreeCamera();}
- if(!freeCamera.enabled){if(FreeCameraInput::blocked&&FreeCameraInput::AllReleased()){FreeCameraInput::blocked=false;presetKeys.fill(true);}return;}
+ if(!freeCamera.enabled){if(FreeCameraInput::blocked){const auto since=FreeCameraInput::blockedSince.load();const auto now=GetTickCount64();if(FreeCameraInput::AllReleased()||(since&&now>=since&&now-since>=600)){FreeCameraInput::blocked=false;FreeCameraInput::blockedSince=0;presetKeys.fill(true);}}return;}
  if(FreeCameraInput::focusLost.exchange(false)||!GameFocused()){FreeCameraInput::ClearMotion();StopFreeCamera("自由相機已關閉：遊戲失去焦點");return;}
  if(Call(CameraMain)!=freeCamera.camera||!Living(freeCamera.transform)||Call(Main)!=freeCamera.entity){StopFreeCamera("自由相機已關閉：場景或角色已變更");return;}
  if(!WriteValue(InputToggleAll,freeCamera.inputManager,false)){StopFreeCamera("自由相機輸入攔截未接通，未啟用");return;}

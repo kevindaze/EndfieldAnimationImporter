@@ -40,7 +40,7 @@ Use **Rename** or **Delete** under **Paired Animations**. Deleting a pair clears
 
 ### Share all paired animations
 
-Open **Module Settings → Paired Animations**, select **Export All Paired Animations**, and share the ZIP. The recipient selects **Import Paired Animations** and opens the ZIP directly. Pairs, character-specific calibration, and referenced clips are appended to the library. Assign hotkeys locally after importing. Install any EFMI appearances used by the pair separately.
+In the Num0 panel, open **Module Settings → Calibration → Paired Animations**, select **Export All Paired Animations**, and share the ZIP. The recipient selects **Import Paired Animations** and opens the ZIP directly. Pairs, character-specific calibration, and referenced clips are appended to the library. Existing pairs and hotkeys are preserved. Assign hotkeys to the imported pairs. Install any EFMI appearances used by the pair separately.
 
 ### Play multiple pairs in one scene
 
@@ -87,7 +87,7 @@ To restore the current stage, click **Reset Slot to Default**, then **Save Studi
 
 ## Sound and playback speed
 
-Open **Sound Settings** to adjust impact and wet sound volumes and choose a voice for all pairs. Select **Off** to keep only the contact effects.
+Open **Sound Settings** to adjust impact, oral wet, and climax SFX volumes and choose a voice for all pairs. Select **Off** to keep only the contact and climax sound effects.
 
 During playback, press ↑ or ↓ to change speed by 0.1× (0.5–2×). The gauge shows the current speed on its right. Faster playback builds progress faster. Raise **Climax threshold** under **Expression Settings** to take longer to reach climax.
 

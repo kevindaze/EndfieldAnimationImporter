@@ -14,7 +14,7 @@ inline std::atomic_bool blocked{false},enabled{false},ready{false},focusLost{fal
 inline std::atomic<int> hotkey{VK_F9},toggleRequests{0},mouseX{0},mouseY{0};
 inline std::array<std::atomic_bool,256> keys{},rawKeys{};
 inline std::array<std::atomic<ULONGLONG>,256> rawAt{};
-inline std::atomic<ULONGLONG> keyboardPackets{0},mousePackets{0},lastMouse{0},filteredPackets{0};
+inline std::atomic<ULONGLONG> keyboardPackets{0},mousePackets{0},lastMouse{0},filteredPackets{0},blockedSince{0};
 inline HANDLE worker=nullptr,started=nullptr;inline DWORD workerId=0;
 inline const BE_HookChainApiV1* api=nullptr;inline uint64_t dataHook=0,bufferHook=0;
 using DataFn=UINT(WINAPI*)(HRAWINPUT,UINT,LPVOID,PUINT,UINT);
@@ -59,7 +59,19 @@ inline void Clear(){
  std::lock_guard lock(shortcutMutex);
  shortcutKey=0;shortcutDown=false;shortcutRawAt=unpairedPollPress=0;toggleHeld=false;
 }
-inline bool AllReleased(){for(int i=1;i<256;++i)if(i!=VK_NUMPAD0&&i!=VK_SHIFT&&i!=VK_CONTROL&&i!=VK_MENU&&keys[i])return false;return true;}
+inline bool IsCameraReleaseKey(int key){
+ if(key==hotkey.load())return true;
+ switch(key){
+  case 'W':case 'A':case 'S':case 'D':case 'Q':case 'E':
+  case VK_ESCAPE:case VK_SPACE:
+  case VK_LBUTTON:case VK_RBUTTON:case VK_MBUTTON:case VK_XBUTTON1:case VK_XBUTTON2:
+   return true;
+  default:
+   return (key>='1'&&key<='9')||(key>=VK_NUMPAD1&&key<=VK_NUMPAD9);
+ }
+}
+// Wait only for camera/shortcut keys so latched JIS/IME/toggle virtual keys (e.g. VK_KANA, VK_OEM_AUTO) cannot trap input suppression after exit.
+inline bool AllReleased(){for(int i=1;i<256;++i)if(IsCameraReleaseKey(i)&&keys[i])return false;return true;}
 inline int NormalizeKey(int key,USHORT code,USHORT flags){if(key==VK_SHIFT)return code==0x36?VK_RSHIFT:VK_LSHIFT;if(key==VK_CONTROL)return flags&RI_KEY_E0?VK_RCONTROL:VK_LCONTROL;if(key==VK_MENU)return flags&RI_KEY_E0?VK_RMENU:VK_LMENU;return key;}
 inline void RawButton(int key,bool down,ULONGLONG now){rawKeys[key]=down;keys[key]=down;rawAt[key]=now;}
 // Observe before clearing the game's copy; do not change device registrations.

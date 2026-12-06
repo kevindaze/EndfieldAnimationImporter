@@ -1,3 +1,69 @@
+## 3.12.0（2026-12-06）
+
+- 新增高潮音效（射精泡泡）：將 `resource/audio/射精泡泡.mp3` 轉檔為 44.1kHz 16-bit 立體聲 PCM `native/windows-x64/audio/climaxBubble.wav`，於高潮結束時自動播放（支援單組與群P各組獨立播放，不受人聲開關限制），並於 Num0「聲音設定」與網頁面板新增可保存的「高潮音效音量（%）」滑條（含繁中／英／日語系）。
+- 同步更新繁中／英文／日文三份使用手冊（`README.md`、`README.en.md`、`README.ja.md` 與 `docs/` 對應檔）之「聲音設定」說明。
+- 通過 EAI `3.12.0` Release 編譯、15 項 CTest 原生測試、12 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入驗證；建置暫存目錄已移至 `artifacts/trash/eai-build-3.12.0`；3.11.11 回退檔位於 `artifacts/rollback/3.11.11`（324 檔，排除 `mod/`、快取與日誌）。遊戲內高潮泡泡音效與音量調整尚待實機確認。
+
+## 3.11.11（2026-12-06）
+
+- 徹底修正群P主控分身於遠離鏡頭時切到 LOD1 導致消失的問題：`KeepGroupAppearance` 改於生成當下直接停用主控分身的 `LODGroup`（`set_enabled(false)`）並關閉所有 `lod1/lod2/lod3` `SkinnedMeshRenderer`、僅保留 `lod0` 常駐啟用，同時移除 `3.11.9 / 3.11.10` 的每幀 `ForceLOD(0)` 與每 1.5 秒渲染器排查輪詢（零每幀開銷）。
+- 修正每 5 秒週期性卡頓：`fbx_import.inc` 的 `BlenderDisplayFolder()` 移除每 5000 ms 於持有 `gate` 鎖時重新掃描磁碟的計時器，改為僅在首次或設定變更時檢查。
+- 改為每次啟動遊戲時自動清空重建 `Interaction.Diagnostics.log`（`std::ios::out | std::ios::trunc`），避免日誌無限累積至數百 MB。
+- 通過 EAI `3.11.11` Release 編譯、15 項 CTest 原生測試、5 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入驗證；建置暫存目錄已移至 `artifacts/trash/`。遊戲內主控分身遠距不消失與 5 秒卡頓消除尚待實機確認。
+- 3.11.10 回退檔位於 `artifacts/rollback/3.11.10`（324 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.11.10（2026-12-06）
+
+- 針對 `3.11.9` 實機日誌確認的「群P主控分身於玩家走到前景時 `vis` 由 `19` 切為 `30`、`max_inst` 掉為 `0`」現象，於 `group_playback.inc` 改為在 `PumpGroupPairs` 每幀對主控分身持續呼叫 `LODGroup.ForceLOD(0)`（防止遊戲自身 LOD 控制覆寫初始設定）。
+- 修正 `Group main components` 的 `copy_managed_string` 回傳值判斷，並在 `Group main visibility` 細分輸出 `l0/l1/l2/l3` 各層可見渲染器數量，以利進一步核對。
+- 通過 EAI `3.11.10` Release 編譯、15 項 CTest 原生測試、5 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入驗證；建置暫存目錄已移至 `artifacts/trash/`。遊戲內主控分身遠離鏡頭是否不再消失尚待實機確認。
+- 3.11.9 回退檔位於 `artifacts/rollback/3.11.9`（324 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.11.9（2026-12-06）
+
+- 優化多實例陰莖吸附渲染效能：XXMI `d3d11.dll`（`third_party/efmi/patch_live_buffers.py`）改為每個追蹤槽位維護獨立動態 GPU 頂點緩衝（`D3D11_USAGE_DYNAMIC` + `MAP_WRITE_DISCARD`，每幀最多上傳 1 次，未追蹤實例直接沿用原始基準緩衝，不再於 draw call 之間覆寫共用 `DEFAULT` 緩衝）；同時快取 `ResourceOriginal_VS_CB`、`draw_call_instance_id` 指標（F10 重載自動失效）與 `CustomResource` 正規化路徑，消除每 draw call 全表掃描與 `GetFullPathNameW` 呼叫。
+- 新增群P主控分身（`g->main`）消失排查診斷：`KeepGroupAppearance` 於首次生成時列出分身掛載的 Unity 元件類型與數量；`PumpGroupPairs` 於狀態變動時記錄各分身 `activeInHierarchy`、`SkinnedMeshRenderer.enabled` 與 `isVisible` 數量；`Attachment follow` 追蹤日誌新增 EFMI 單幀最大實例編號 `max_inst`，用以區分 Unity 端隱藏／近距透明與 EFMI 端繪製漏失。
+- 通過 XXMI `d3d11.dll` 編譯與 7 項 `Eai*` 匯出符號核對、EAI `3.11.9` Release 編譯、15 項 CTest 原生測試、6 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入驗證；建置暫存目錄已移至 `artifacts/trash/`。遊戲內效能改善與分身消失診斷紀錄尚待實機確認。
+- 3.11.8 回退檔位於 `artifacts/rollback/3.11.8`（324 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.11.8（2026-12-06）
+
+- 修正群P模式多實例陰莖吸附仍未生效的根本原因：XXMI `d3d11.dll`（`third_party/efmi/patch_live_buffers.py`）原本查表 `resource\efmiv1\original_vs_cb` 與 XXMI 實際註冊鍵名不符，且重複加上 `cb.offset / 4` 偏移，導致第二個分身生成後 `gpu_updates` 凍結；改為以後綴比對 `original_vs_cb`／`draw_call_instance_id`、直接以 `instance_id * 64` 讀取 `GetCachedData()`，並新增 `EaiSetMeshFollowCamera` 同時比對世界座標與 HDRP 相機相對座標，以及 `EaiGetMeshFollowDebug` 輸出追蹤命中診斷。
+- 修正群P模式主控分身在特定角度或移動後整批消失的問題：EFMI `Core/EFMI/MergedSkeleton.ini` 的 `$merged_skeleton_instance_id` 直接取用大小為 `$max_instance_count * 4`（32 槽）的 `Pool_ObjectSpatialIdentity->Index`，當槽位編號 `>= 8` 時讀寫 `ResourceMergedSkeletonDataRW`（8 槽）越界導致骨骼矩陣全零而整隻消失；現已加入 `% $instance_count` 限界，`KeepGroupAppearance` 亦補上 `Renderer.set_localBounds` 後備解析。
+- 通過 XXMI `d3d11.dll` 編譯與 7 項 `Eai*` 匯出符號核對、EAI `3.11.8` Release 編譯、15 項 CTest 原生測試、7 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入驗證；建置暫存目錄已移至 `artifacts/trash/`。遊戲內群P多實例吸附與遠距離／移動不消失尚待實機確認。
+- 3.11.7 回退檔位於 `artifacts/rollback/3.11.7`（324 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.11.7（2026-12-06）
+
+- 修正多P模式分身陰莖吸附失效問題：於 XXMI `d3d11.dll`（`third_party/efmi/patch_live_buffers.py`）新增多實例空間配對追蹤接口（`EaiSubmitMeshFollowInstance`／`EaiSetMeshFollowBaseline`），繪製每個實例前依 EFMI `ResourceOriginal_VS_CB` 實例世界座標對應各自追蹤緩衝，未追蹤的實例由記憶體基準還原中性網格；`mouth_contact_runtime.inc` 移除多P分身跳過提交的短路並改用逐實例槽位送出。
+- 修正多P模式主控分身於遠距離或特定角度消失的問題：`KeepGroupAppearance` 同步套用 `SkinnedMeshRenderer.set_updateWhenOffscreen(true)`、放大 `localBounds`（`±50 m`）、`Animator.set_cullingMode(AlwaysAnimate)` 與 `LODGroup.ForceLOD(0)`；`git-release/mod/Ryu Endmin EFMI/mod.ini` 的 `identification_min_components` 調降為 `1`（本機部署依規則未覆蓋 `mod/`）。
+- 修正日文鍵盤（JIS）／微軟日文 IME 退出自由鏡頭後 `FreeCameraInput::blocked` 永久卡死導致 EAI 所有快捷鍵失效的問題：`AllReleased()` 改為僅檢查自由鏡頭實際控制鍵與快捷鍵，排除日文 IME／鎖定／修飾鍵碼，並於 `StopFreeCamera()` 加入 `600 ms` 保底解鎖逾時。
+- 通過 XXMI `d3d11.dll` 編譯與 4 項匯出符號核對、EAI `3.11.7` Release 編譯、16 項 CTest 原生測試（含新增 JIS／IME 鍵碼不鎖死回歸測試）、4 組前端與多語系測試、11 項部署檔案 SHA-256 核對及隔離 `EAI.OfflineHost.exe` 啟動驗證；建置暫存目錄已移至 `artifacts/trash/`。遊戲內多P分身吸附、遠距離顯示與日文環境退出自由鏡頭尚待實機確認。
+- 3.11.6 回退檔位於 `artifacts/rollback/3.11.6`（234 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.11.6（2026-12-05）
+
+- 群P模式移除吸附造成的主控全身旋轉，生成的主控會維持動畫原本的站位與朝向。對主控外型的 Unity LODGroup 固定使用第一層模型，避免距離拉遠時切到隱藏層。
+- 16 項原生測試與離線主機檢查通過；遠距離顯示尚待遊戲實測。部署備份：`artifacts/rollback/3.11.5-before-3.11.6`。
+
+## 2026-12-05 還原至 3.11.5
+
+- 已還原 3.11.5，核對 233 個部署檔案。回退前備份在 `artifacts/rollback/3.11.3-before-restore-3.11.5`。
+
+## 2026-12-05 回退至 3.11.3
+
+- 已從原版備份回退並核對 233 個執行檔與資源，3.11.5 備份在 `artifacts/rollback/3.11.5-before-restore-3.11.3`。
+
+## 3.11.5（2026-12-05）
+
+- 保留 VMD 鞋頭與腳趾校正，移除播放時的腳踝補償。EAI 和 Blender 匯入恢復 3.11.3 的腳踝計算。若片段在 3.11.4 匯入，需重新匯入原始 VMD 才會更新已保存的腳踝軌道。
+- 51 Hand job 兩個角色的左右腳踝已逐鍵對照 3.11.3；EAI、Blender 與 16 項原生測試通過。部署後核對 6 個檔案與離線主機，備份在 `artifacts/rollback/3.11.4-before-3.11.5`。
+
+## 3.11.4（2026-12-05）
+
+- VMD 播放保留角色鞋型，校正腳踝與腳趾旋轉。EAI 與 Blender 匯入都會保存腳趾基準；舊版 VMD 的固定腳趾軌道可直接播放。
+- 已用 51 Hand job 的主控與配角 VMD 驗證 EAI 與 Blender 匯入；16 項原生測試、網頁測試與離線主機檢查通過。部署後核對 6 個檔案；回退備份為 `artifacts/rollback/3.11.3-before-3.11.4`。遊戲內外觀尚待確認。
+
 ## 3.11.3（2026-12-04）
 
 - Num0 恢復原本的八分頁，啟動器移除版面選單。骨架、外部模型與吸附滑條保留正負微調按鈕。

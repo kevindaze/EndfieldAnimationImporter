@@ -340,7 +340,7 @@ void LoadDefaultExpressionStudio() {
 }
 
 bool SaveExpressionStudioToPath(const std::filesystem::path& path) {
- if (!AhegaoExpression::SaveStudioFile(path, ahegao.studio, "3.12.0")) return false;
+ if (!AhegaoExpression::SaveStudioFile(path, ahegao.studio, "3.12.5")) return false;
  ahegao.studio.savedPath = EfmiBridge::Utf8(path);
  Log("Expression Studio saved: " + ahegao.studio.savedPath);
  return true;
@@ -423,6 +423,13 @@ void ApplyExpressionPatch(const Presets::Json& payload) {
  SyncExpressionIdleStatus();
 }
 
+bool InteractionPleasureActive() {
+ if (mouthContact.insertedDuringPlayback) return true;
+ if (!soundSettings.autoClimaxNoInsert) return false;
+ return pose.pins && pose.mode == Mode::Custom && !pose.scrubbing &&
+  ((!pose.partnerStopped && !pose.clipPaused) || (pose.controlledClip && !pose.mainStopped && !pose.mainPaused));
+}
+
 Presets::Json ExpressionJson() {
  const auto& s = ahegao.settings;
  return {
@@ -444,7 +451,7 @@ Presets::Json ExpressionJson() {
   {"blush_materials", static_cast<int>(ahegao.blushSlots.size())},
   {"mouth_yielded", ahegao.mouthYielded},
   {"pleasure", ahegao.weights.pleasure},
-  {"inserted", mouthContact.insertedDuringPlayback},
+  {"inserted", InteractionPleasureActive()},
   {"climax", ahegao.weights.climax},
   {"active", ahegao.weights.AnyActive() || (s.gazeHold && ahegao.pins != nullptr)},
   {"status", ahegao.status}
@@ -952,7 +959,7 @@ void PumpAhegao(float dt) {
  ahegao.settings.Clamp();
  ahegao.enabled = ahegao.settings.AnyEnabled() || ahegao.studio.previewEnabled;
  const bool mouthOwned = MouthAttachmentOwnsMouth();
- const bool interactionActive = mouthContact.insertedDuringPlayback;
+ const bool interactionActive = InteractionPleasureActive();
  const bool wantsMouth = ahegao.studio.previewEnabled || ahegao.settings.mouthMode != 0 || ahegao.settings.tongueMode == 2 ||
   (ahegao.settings.climaxPreset != 0 && !ahegao.settings.autoLink) ||
   (ahegao.settings.autoLink && (interactionActive || ahegao.weights.pleasure > 0.01f || ahegao.weights.climax > 0.01f));

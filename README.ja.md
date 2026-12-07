@@ -123,6 +123,6 @@ EAI には EFMI と男性管理人用の Ryu が付属します。Ryu は EAI �
 | 外見や調整が反映されない | mod 内のフォルダー構成、対象キャラ、依存ファイルを確認し、再スキャンして保存します。必要に応じて F10 を押してください。 |
 | 表情のゲージが進まない | 自動連動と再生状態を確認し、吸着点が届くように位置を合わせます。 |
 
-不具合を報告する際は、ランチャーの **ログフォルダーを開く** から `launch.log` と `host.log` を取得し、EAI のバージョン・使用キャラ・再現手順を添えてください。設定とアニメーションは **データフォルダーを開く** から `Interaction` フォルダー全体をコピーしてバックアップできます。
+不具合を報告する際は、ランチャーの **ログフォルダーを開く** から `launch.log` と `host.log` を取得し、EAI のバージョン・使用キャラ・再現手順を添えてください。設定とアニメーションは **データフォルダーを開く** から `Endfield` フォルダー（`%LOCALAPPDATA%\AnimationImporter\Endfield`）全体をコピーしてバックアップできます。
 
 胸の物理演算用ボーンとキャラプリセットの参考元は [Secondary-bodyphysics](https://github.com/Sp1cHless/Arknights-Endfield-Plugin-Secondary-bodyphysics) です。

@@ -123,6 +123,6 @@ Click **Reset Camera Position** to return near the controlled character. Enable 
 | An appearance or adjustment does not apply | Check the `mod` subfolder, character, and dependencies. Rescan and save. Press **F10** if a reload is needed. |
 | Expression progress bar does not advance | Confirm **Interaction Climax Auto-Link** is checked and the animation is playing; when mouth or pelvic contact is active, adjust attachment offsets so contact enters range. |
 
-When reporting an issue, use **Open Logs** in the launcher to collect `launch.log` and `host.log`, and include your EAI version, characters, and steps to reproduce. To back up settings and animations, click **Open Data Folder** in the launcher and copy the entire `Interaction` folder.
+When reporting an issue, use **Open Logs** in the launcher to collect `launch.log` and `host.log`, and include your EAI version, characters, and steps to reproduce. To back up settings and animations, click **Open Data Folder** in the launcher and copy the entire `Endfield` folder (located at `%LOCALAPPDATA%\AnimationImporter\Endfield`).
 
 Breast skeleton and character presets reference [Secondary-bodyphysics](https://github.com/Sp1cHless/Arknights-Endfield-Plugin-Secondary-bodyphysics).

@@ -7,6 +7,7 @@ struct GroupPair {
  Pose playback;
  MouthRuntime contact;
  AhegaoRuntime expression;
+ BreastRuntime breastState;
  InteractionAudio audio;
  AttachmentMarkerState marker;
  Presets::Entry entry;
@@ -16,6 +17,7 @@ struct GroupPair {
  bool calibration=false,removeRequested=false;
 };
 std::vector<std::unique_ptr<GroupPair>> groupPairs;
+std::set<uint64_t> groupPassthroughSlots;
 struct GroupScope {
  GroupPair& pair;
  explicit GroupScope(GroupPair& value):pair(value){
@@ -25,7 +27,7 @@ struct GroupScope {
  void Exchange(){
   using std::swap;
   swap(pose,pair.playback);swap(mouthContact,pair.contact);swap(ahegao,pair.expression);
-  swap(interactionAudio,pair.audio);swap(attachmentMarker,pair.marker);
+  swap(breast,pair.breastState);swap(interactionAudio,pair.audio);swap(attachmentMarker,pair.marker);
   swap(selectedIdentity,pair.entry.target);swap(activePreset,pair.slot);
   swap(selectedClip,pair.clip);swap(selectedControlledClip,pair.mainClip);
   swap(controlledPose,pair.entry.controlledPose);swap(controlledSupport,pair.entry.controlledSupport);
@@ -121,10 +123,21 @@ void DestroyGroupVisual(void* go){
  bool off=false;void* disable[]{&off};SpawnInvoke(spawnContracts.setActive,go,disable);
  void* args[]{go};SpawnInvoke(spawnContracts.destroy,nullptr,args);
 }
+void ReplayGroupBreasts(void* animatorInstance,bool checkAnimator){
+ for(auto& g:groupPairs){
+  auto& b=g->breastState;
+  if(!b.enabled||b.reset||!b.cached||!b.root)continue;
+  if(checkAnimator){
+   if(!BreastAnimatorMatchesRoot(animatorInstance,b.root))continue;
+   ++breastHooks.matched;
+  }
+  ReplayBreastTargetFor(b,BreastContextFor(g->playback,b));
+ }
+}
 void DestroyGroup(GroupPair& g){
  if(g.playback.pins){
   GroupScope scope(g);
-  ClearAhegao();StopPose("remove generated pair",true);
+  ClearBreast();ClearAhegao();StopPose("remove generated pair",true);
  }
  g.audio.Clear();DestroyGroupVisual(g.partner);DestroyGroupVisual(g.main);
 }
@@ -185,30 +198,82 @@ void SpawnGroupPair(int index){
  groupPairs.push_back(std::move(g));groupCount=groupPairs.size();panelStatus="已生成群P動畫";pairedUiPending=true;
 }
 void PumpGroupPairs(float dt){
- if(groupPairs.empty())return;
+ auto resolveSubmit=[&]() -> MouthRuntime::SubmitInstance {
+  if(!mouthContact.submitInstance)ConnectMouthRenderer();
+  return mouthContact.submitInstance;
+ };
+ const auto clearPassthrough=[&]{
+  if(!groupPassthroughSlots.empty()){
+   if(auto submitFn=resolveSubmit()){
+    for(uint64_t key:groupPassthroughSlots)submitFn(nullptr,key,0.f,0.f,0.f,nullptr,0);
+   }
+  }
+  groupPassthroughSlots.clear();
+ };
+ if(groupPairs.empty()){clearPassthrough();return;}
  auto entity=Call(Main);auto model=entity?Call(Model,entity):nullptr;auto owner=model?Call(ModelGo,model):nullptr;
  for(size_t n=groupPairs.size();n>0;--n){
   auto& g=*groupPairs[n-1];
   bool remove=!groupEnabled||g.removeRequested||owner!=g.owner||!Living(g.main)||!Living(g.partner);
   if(!remove){
+   g.breastState.enabled=breast.enabled;
+   g.breastState.automatic=true;
+   g.breastState.automaticMain=false;
+   if(breast.reset)g.breastState.reset=true;
    GroupScope scope(g);
-   RemoveAhegaoLayer();RemoveMouthLayer();
+   RemoveBreastLayer();RemoveAhegaoLayer();RemoveMouthLayer();
    if(!RemoveBoneLayer(true))remove=true;
    else{
     ApplyPose(dt);
     if(pose.pins){
      ApplyBoneLayer();
      remove=!ApplySupport()||!ApplySupport(0)||(pose.support.mode!="none"&&!ApplyManagerMotion(0,1));
-     if(!remove){PumpMouth(dt);PumpAhegao(dt);UpdateInteractionVoice(pose.mode==Mode::Custom,ahegao.weights.burstLeft>0.f);}
+     if(!remove){PumpMouth(dt);PumpAhegao(dt);PumpBreast(dt);UpdateInteractionVoice(pose.mode==Mode::Custom,ahegao.weights.burstLeft>0.f);}
     }else remove=true;
    }
   }
   if(remove){DestroyGroup(g);groupPairs.erase(groupPairs.begin()+n-1);pairedUiPending=true;}
  }
+ const std::filesystem::path* activeFollowFile=nullptr;
+ MouthRuntime::SubmitInstance submitFn=nullptr;
+ for(const auto& g:groupPairs){
+  if(g->contact.submitted&&!g->contact.bufferFile.empty()){
+   activeFollowFile=&g->contact.bufferFile;
+   submitFn=g->contact.submitInstance;
+   break;
+  }
+ }
+ if(!submitFn&&activeFollowFile)submitFn=resolveSubmit();
+ if(activeFollowFile&&submitFn){
+  std::set<uint64_t> desired;
+  const unsigned char markerByte=1;
+  auto markPassthrough=[&](void* transform){
+   if(!Living(transform))return;
+   PoseMath::Vector3 pos{};
+   if(!Value(Position,transform,pos)||!PoseMath::Finite(pos))return;
+   const uint64_t key=static_cast<uint64_t>(reinterpret_cast<uintptr_t>(transform))|1ULL;
+   if(submitFn(activeFollowFile->c_str(),key,pos.x,pos.y,pos.z,&markerByte,0))desired.insert(key);
+  };
+  if(!pose.pins&&Living(owner)){
+   Pins ownerPins;
+   auto ownerTransform=ownerPins.Keep(Call(GoTransform,owner));
+   if(ownerTransform)markPassthrough(ownerTransform);
+  }
+  for(const auto& g:groupPairs){
+   if(!g->contact.submitted&&g->playback.root)markPassthrough(g->playback.root);
+  }
+  for(uint64_t oldKey:groupPassthroughSlots){
+   if(!desired.contains(oldKey))submitFn(nullptr,oldKey,0.f,0.f,0.f,nullptr,0);
+  }
+  groupPassthroughSlots=std::move(desired);
+ }else{
+  clearPassthrough();
+ }
  groupCount=groupPairs.size();if(!groupCount)restored.notify_all();
 }
 void AbandonGroupPairs(){
  // No gameplay tick on shutdown. Unity owns the visuals until scene unload.
- for(auto& g:groupPairs){g->audio.Clear();if(g->playback.lease)leases->release(g->playback.root,id,g->playback.lease);if(g->playback.reverse.lease)leases->release(g->playback.reverse.root,id,g->playback.reverse.lease);}
+ groupPassthroughSlots.clear();
+ for(auto& g:groupPairs){g->audio.Clear();if(g->breastState.owned&&g->breastState.root&&leases)leases->release(g->breastState.root,id,g->breastState.lease);if(g->playback.lease)leases->release(g->playback.root,id,g->playback.lease);if(g->playback.reverse.lease)leases->release(g->playback.reverse.root,id,g->playback.reverse.lease);}
  groupPairs.clear();groupCount=0;
 }

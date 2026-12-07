@@ -895,6 +895,39 @@ StopPose("scene B restore",true);Check(pins==0&&owners.empty()&&PoseMath::SamePo
   }catch(const std::exception& e){std::fprintf(stderr,"ZIP test: %s\\n",e.what());Check(false,"portable pair archive round trip");}
   SetEnvironmentVariableW(L"LOCALAPPDATA",environment.empty()?nullptr:environment.c_str());std::filesystem::remove_all(temp);
  }
+ {
+  auto temp=std::filesystem::temp_directory_path()/("eai-migrate-test-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
+  auto previousAppData=_wgetenv(L"LOCALAPPDATA");std::wstring environment=previousAppData?previousAppData:L"";
+  std::filesystem::create_directories(temp);SetEnvironmentVariableW(L"LOCALAPPDATA",temp.c_str());
+  try{
+   Check(PanelSettingsPath()==EaiPaths::AppDataDir(temp)/L"overlay-settings.json","PanelSettingsPath uses AnimationImporter/Endfield");
+   const auto legacy=EaiPaths::LegacyAppDataDir(temp),target=EaiPaths::AppDataDir(temp),sibling=temp/L"BetterEndfield"/L"Other";
+   Check(!EaiPaths::HasLegacyAppData(temp),"missing legacy dir is ignored");
+   std::filesystem::create_directories(legacy);
+   Check(!EaiPaths::HasLegacyAppData(temp),"empty legacy dir does not trigger migration");
+   std::filesystem::create_directories(legacy/L"Animations");
+   std::filesystem::create_directories(sibling);
+   {std::ofstream(sibling/L"keep.txt")<<"keep";}
+   {std::ofstream(legacy/L"overlay-settings.json")<<"{\"v\":1}";}
+   {std::ofstream(legacy/L"Animations"/L"a.json")<<"{\"id\":\"a\"}";}
+   Check(EaiPaths::HasLegacyAppData(temp),"non-empty legacy dir detected");
+   std::string err;
+   Check(EaiPaths::MigrateLegacyAppData(temp,err)&&err.empty(),"atomic legacy migration succeeds");
+   Check(!EaiPaths::HasLegacyAppData(temp)&&!std::filesystem::exists(legacy),"legacy Interaction folder removed after migration");
+   Check(std::filesystem::exists(target/L"overlay-settings.json")&&std::filesystem::exists(target/L"Animations"/L"a.json"),"files moved to AnimationImporter/Endfield");
+   Check(std::filesystem::exists(sibling/L"keep.txt"),"sibling folders under BetterEndfield preserved");
+   std::filesystem::create_directories(legacy/L"Animations");
+   {std::ofstream(legacy/L"overlay-settings.json")<<"{\"v\":2}";}
+   {std::ofstream(legacy/L"Animations"/L"b.json")<<"{\"id\":\"b\"}";}
+   Check(EaiPaths::MigrateLegacyAppData(temp,err)&&err.empty(),"merge migration when target exists succeeds");
+   Check(!std::filesystem::exists(legacy),"legacy folder cleaned after merge migration");
+   Check(std::filesystem::exists(target/L"Animations"/L"b.json")&&std::filesystem::exists(target/L"_MigrationBackup"),"merge migration moves new clips and backs up colliding files");
+   std::string content;
+   {std::ifstream in(target/L"overlay-settings.json");std::getline(in,content);}
+   Check(content=="{\"v\":2}","migrated settings take precedence cleanly");
+  }catch(const std::exception& e){std::fprintf(stderr,"Migrate test: %s\n",e.what());Check(false,"legacy data migration round trip");}
+  SetEnvironmentVariableW(L"LOCALAPPDATA",environment.empty()?nullptr:environment.c_str());std::filesystem::remove_all(temp);
+ }
  MoanContactGrace grace;
  Check(!grace.Active(true,false,100)&&grace.Active(true,true,101),"moan starts only after contact");
  Check(grace.Active(true,false,600)&&!grace.Active(true,false,601),"moan stops at 500 ms of separation");

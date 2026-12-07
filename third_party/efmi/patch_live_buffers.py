@@ -30,6 +30,7 @@ struct EaiFollowBuffer {
     uint64_t slot_key = 0;
     wstring filename;
     bool has_pos = false;
+    bool passthrough = false;
     float wx = 0.0f, wy = 0.0f, wz = 0.0f;
     std::vector<unsigned char> bytes;
 };
@@ -253,7 +254,7 @@ extern "C" __declspec(dllexport) BOOL WINAPI EaiSetMeshFollowBaseline(
 extern "C" __declspec(dllexport) BOOL WINAPI EaiSubmitMeshFollowInstance(
     const wchar_t *filename, uint64_t slot_key, float wx, float wy, float wz, const void *data, UINT size)
 {
-    if ((!data && size) || (data && (!filename || !size || size > 8 * 1024 * 1024)))
+    if ((!data && size) || (data && (!filename || size > 8 * 1024 * 1024)))
         return FALSE;
     try {
         wstring path = data ? EaiFullPath(filename) : wstring();
@@ -292,10 +293,14 @@ extern "C" __declspec(dllexport) BOOL WINAPI EaiSubmitMeshFollowInstance(
                 target->slot_key = slot_key;
                 target->filename.swap(path);
                 target->has_pos = std::isfinite(wx) && std::isfinite(wy) && std::isfinite(wz);
+                target->passthrough = (size == 0);
                 target->wx = wx;
                 target->wy = wy;
                 target->wz = wz;
-                target->bytes.assign(bytes, bytes + size);
+                if (size == 0)
+                    target->bytes.clear();
+                else
+                    target->bytes.assign(bytes, bytes + size);
             }
             eai_follow_dirty = true;
         } catch (...) {
@@ -370,12 +375,12 @@ ID3D11Resource *CustomResource::RefreshEaiBuffer(ID3D11Device *device, ID3D11Dev
             float inst_x = 0.0f, inst_y = 0.0f, inst_z = 0.0f;
             const bool has_inst_pos = EaiTryGetCurrentInstanceWorldPos(inst_x, inst_y, inst_z);
             if (has_inst_pos) {
-                float best_dist2 = 2.5f * 2.5f;
+                float best_dist2 = 0.65f * 0.65f;
                 for (const auto &entry : eai_follow_frame_list) {
-                    if (entry.bytes.empty() || !EaiSameCachedPath(*this, entry.filename))
+                    if ((!entry.passthrough && entry.bytes.empty()) || !EaiSameCachedPath(*this, entry.filename))
                         continue;
                     if (!entry.has_pos) {
-                        if (!selected)
+                        if (!selected && !entry.passthrough)
                             selected = &entry;
                         continue;
                     }
@@ -396,13 +401,13 @@ ID3D11Resource *CustomResource::RefreshEaiBuffer(ID3D11Device *device, ID3D11Dev
                         selected = &entry;
                     }
                 }
-                if (selected)
+                if (selected && !selected->passthrough)
                     InterlockedIncrement64(&eai_follow_dbg_hits);
                 else
                     InterlockedIncrement64(&eai_follow_dbg_misses);
             } else {
                 for (const auto &entry : eai_follow_frame_list) {
-                    if (!entry.bytes.empty() && EaiSameCachedPath(*this, entry.filename) &&
+                    if (!entry.passthrough && !entry.bytes.empty() && EaiSameCachedPath(*this, entry.filename) &&
                         (entry.slot_key == 0 || eai_follow_frame_list.size() == 1)) {
                         selected = &entry;
                         break;
@@ -413,7 +418,7 @@ ID3D11Resource *CustomResource::RefreshEaiBuffer(ID3D11Device *device, ID3D11Dev
                 else
                     InterlockedIncrement64(&eai_follow_dbg_misses);
             }
-            if (!selected)
+            if (!selected || selected->passthrough || selected->bytes.empty())
                 return nullptr;
             D3D11_RESOURCE_DIMENSION type{};
             resource->GetType(&type);

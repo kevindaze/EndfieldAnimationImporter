@@ -1,3 +1,40 @@
+## 3.12.5（2026-12-07）
+
+- 變更個人資料保存位置：自本版起，玩家個人的配對動畫、設定、匯入動畫庫（`Animations/`）、`overlay-settings.json`、`launcher.json`、`ui-language.txt`、`Exports/`、`FbxImports/`、`SkeletonReferences/` 與 `Standalone/` 改存於 `%LOCALAPPDATA%\AnimationImporter\Endfield`（原為 `%LOCALAPPDATA%\BetterEndfield\Interaction`），由共用模組 `src/app_data_paths.h` 統一管理。
+- 啟動器新增舊資料偵測與遷移精靈（`EAI.Launcher.exe`）：開啟啟動器時會檢查 `%LOCALAPPDATA%\BetterEndfield\Interaction` 是否仍有非空檔案並詢問是否遷移（支援繁中／英／日三語）：
+  - 選擇「**是**」時自動將全部舊資料移至 `%LOCALAPPDATA%\AnimationImporter\Endfield`（若新目錄已有同名檔案則先備份至 `_MigrationBackup`），並清理空的舊 `Interaction` 目錄（保留 `BetterEndfield` 下其他無關資料夾）。
+  - 選擇「**否**」時明確彈窗告知後果：新版將無法讀取舊路徑的配對動畫、九組預設、聲音／表情設定與已匯入動畫，啟動器遊戲路徑與語言設定也會重設，且日後產生新設定後再遷移會觸發衝突備份。
+- 同步更新三語使用手冊（`README.md`、`README.en.md`、`README.ja.md` 與 `docs/` 對應檔）及 `README.preview*.md` 中的備份資料夾名稱說明。
+- 通過 EAI `3.12.5` Release 編譯、15 項 CTest 原生測試（含 `runtime_simulation` 新增之空白與衝突合併遷移回歸測試）、8 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入確認；建置暫存目錄已移至 `artifacts/trash/eai-build-3.12.5`。啟動器實機彈窗互動待實際執行驗證。
+- 3.12.4 回退檔位於 `artifacts/rollback/3.12.4`（243 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.12.4（2026-12-07）
+
+- 修正群P模式（多P）下主控與分身（或相鄰分身）距離過近時互相干涉的問題：
+  - 收緊 EFMI 空間辨識合併半徑：`third_party/efmi/Core/EFMI/SpatialIdentification.ini` 將 `$cfg_spatial_base_radius` 由 `3` 調為 `2`、`$cfg_spatial_cell_size` 由 `0.125` 調為 `0.0625`（60 FPS 下合併半徑由 `0.75 m` 縮小為 `0.25 m`），避免近距離的兩個主控模型被誤併為同一個 `MergedSkeleton` 槽位而互搶骨骼姿勢。
+  - 收緊並隔離多實例陰莖追蹤緩衝配對：XXMI `d3d11.dll`（`third_party/efmi/patch_live_buffers.py`）將 `best_dist2` 搜尋半徑由 `2.5 m` 收緊為 `0.65 m`，並新增 `passthrough` 位置標記支援；EAI `group_playback.inc` 的 `PumpGroupPairs` 會於群P播放期間為主控本體（非單人播放時）與未啟用追蹤的群P分身送出零位元組 `passthrough` 排除標記，使最近鄰配對優先回傳未修改基準緩衝，避免靠近分身時誤借用他人的陰莖追蹤角度。
+- 通過 XXMI `d3d11.dll` 編譯與 7 項 `Eai*` 匯出符號核對、EAI `3.12.4` Release 編譯、15 項 CTest 原生測試、7 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入確認；建置暫存目錄（`eai-build-3.12.4`、`xxmi-build-3.12.4`）已移至 `artifacts/trash/`。遊戲內近距離多P實機隔離效果尚待確認。
+- 3.12.3 回退檔位於 `artifacts/rollback/3.12.3`（243 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.12.3（2026-12-07）
+
+- 於 Num0「聲音設定」與網頁面板新增「免插入自動累積高潮」開關（`auto_climax_no_insert`，預設關閉，會自動保存）：開啟後，即使未啟用主控角色或未偵測到插入，只要自訂動畫正在播放就會自動累積高潮值，並同步驅動高潮表情連動、喘息人聲與高潮音效（嘴部吸附啟用時不重疊播放喘息）。
+- 於 Num0「聲音設定」與網頁面板新增「人聲音量（%）」滑桿（`voice_volume`，0～100%，預設 100%，會自動保存），即時控制口交人聲（`oral.wav`）、喘息（`moan.wav`）與高潮人聲（`climax.wav`）音量，調為 0% 時靜音；同步補齊繁中／英／日三語翻譯。
+- 通過 EAI `3.12.3` Release 編譯、15 項 CTest 原生測試、8 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入確認；建置暫存目錄已移至 `artifacts/trash/eai-build-3.12.3`。遊戲內實機表現尚待確認。
+- 3.12.2 回退檔位於 `artifacts/rollback/3.12.2`（243 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.12.2（2026-12-07）
+
+- 修正口部吸附（如佩麗卡）在陰莖仍貫穿口內時嘴巴反覆開合的問題：`RetainLipContact` 在已進入狀態下新增 `currentOpening` 參數，將垂直保持盒依實際張嘴幅度（`opening * 0.75 + 4 mm`）擴展，避免角色頭部或陰莖上下微幅晃動超出靜止唇高（~5.5 mm）時誤判脫離而閉嘴。
+- 通過 EAI `3.12.2` Release 編譯、15 項 CTest 原生測試（含新增張嘴垂直偏移保持回歸測試）、5 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入驗證；建置暫存目錄已移至 `artifacts/trash/eai-build-3.12.2`。遊戲內佩麗卡口部吸附穩定度尚待實機確認。
+- 3.12.1 回退檔位於 `artifacts/rollback/3.12.1`（328 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.12.1（2026-12-07）
+
+- 修正群P模式（多P）生成的配角胸部物理不會晃動的問題：為每個 `GroupPair` 新增獨立的 `BreastRuntime` 狀態，`BindBreast` 與 `PumpBreast` 於 `GroupScope` 中直接綁定各組 `groupPartnerModel` 並每幀更新，`BreastAnimationDetour` 亦同步透過 `ReplayGroupBreasts` 在動畫回呼重播所有群P組別的胸部目標旋轉與側躺位移；移除群P組別時會先還原並釋放胸部骨架控制權。
+- 通過 EAI `3.12.1` Release 編譯、15 項 CTest 原生測試、5 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入驗證；建置暫存目錄已移至 `artifacts/trash/eai-build-3.12.1`。遊戲內群P多組胸部晃動尚待實機確認。
+- 3.12.0 回退檔位於 `artifacts/rollback/3.12.0`（328 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
 ## 3.12.0（2026-12-06）
 
 - 新增高潮音效（射精泡泡）：將 `resource/audio/射精泡泡.mp3` 轉檔為 44.1kHz 16-bit 立體聲 PCM `native/windows-x64/audio/climaxBubble.wav`，於高潮結束時自動播放（支援單組與群P各組獨立播放，不受人聲開關限制），並於 Num0「聲音設定」與網頁面板新增可保存的「高潮音效音量（%）」滑條（含繁中／英／日語系）。

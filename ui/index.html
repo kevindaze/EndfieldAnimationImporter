@@ -49,7 +49,9 @@
 <label class="row"><span>啪啪聲音量（%）</span><input type="range" id="soundImpact" min="0" max="100"><output id="soundImpactValue"></output></label>
 <label class="row"><span>口交水聲音量（%）</span><input type="range" id="soundWet" min="0" max="100"><output id="soundWetValue"></output></label>
 <label class="row"><span>高潮音效音量（%）</span><input type="range" id="soundClimax" min="0" max="100"><output id="soundClimaxValue"></output></label>
+<label class="row"><span>人聲音量（%）</span><input type="range" id="soundVoiceVolume" min="0" max="100"><output id="soundVoiceVolumeValue"></output></label>
 <label>人聲 <select id="soundVoice"><option value="0">關閉</option><option value="1">少女</option><option value="2">御姐</option></select></label>
+<label><input type="checkbox" id="soundAutoClimaxNoInsert">免插入自動累積高潮</label>
 <p role="status" id="soundStatus"></p></section></div>
 <div id="pageCamera" role="tabpanel" hidden><section><h2>自由相機</h2><label>啟用／關閉快捷鍵：<select id="freeCameraHotkey"></select></label><label><input id="freeCameraHideUi" type="checkbox">啟動相機時隱藏遊戲UI</label><button id="freeCameraReset">重設相機位置</button><p id="freeCameraStatus" role="status"></p><p class="hint">WASD 移動；E 上升／Q 下降；按住滑鼠右鍵調整方向。</p><p class="hint">啟用時攔截遊戲操作；開啟面板時暫停相機操作。</p><p class="hint">關閉自由相機返回遊戲視角；失去焦點時自動關閉。</p></section></div>
 <div id="pageSpawn" role="tabpanel" hidden><section><h2>生成角色白名單</h2><div class="import-grid" style="flex-direction:row;display:grid;grid-template-columns:1fr 1fr"><div><h3>女性</h3><div id="whitelistWomen"></div></div><div><h3>男性</h3><div id="whitelistMen"></div></div></div><button id="saveWhitelist">儲存白名單設定</button></section><section><h2>生成角色</h2><div class="form-line"><label>選擇幹員：<select id="spawnCharacterSelect"></select></label><button id="spawnCharacter">生成</button></div><button id="removeSpawnedCharacter">移除角色</button><p id="spawnCharacterStatus" role="status"></p><p class="hint">生成後自動選為互動角色；同名角色優先使用生成模型。</p></section></div>
@@ -107,7 +109,7 @@ async function loadExternalModels(){const reply=await send('external_models_get'
 async function loadBones(){let offset=0,generation=null,nodes=[];do{const reply=await send('bones_get',{offset});if(!Array.isArray(reply.bones))return;if(generation===null)generation=reply.generation;if(generation!==reply.generation)throw Error('骨架已更新，請重新掃描');scaleAvailable=reply.scale_available;nodes.push(...reply.bones);offset+=reply.bones.length;if(offset>=reply.total)break;if(!reply.bones.length)throw Error('骨架分頁未完成')}while(true);boneNodes=nodes;boneGeneration=generation;for(const node of nodes)node.values=boneOffsets[node.key]?.slice()||node.values;renderFullBones();await loadExternalModels();document.getElementById('boneStatus').textContent='已取得 '+nodes.length+' 個實際節點；展開骨架可調整位移、旋轉、縮放。'}
 document.getElementById('boneFilter').oninput=renderFullBones;document.getElementById('refreshBones').onclick=e=>action(e.currentTarget,()=>send('bones_scan'));
 function switchPage(animation){const page=animation===true?'Animations':animation===false?'Settings':animation==='Sound'?'Sound':animation==='Camera'?'Camera':animation==='Expression'?'Expression':animation==='Breast'?'Breast':animation==='Spawn'?'Spawn':'External';for(const name of ['Animations','Settings','External','Expression','Sound','Camera','Breast','Spawn']){document.getElementById('page'+name).hidden=name!==page;document.getElementById('tab'+name).setAttribute('aria-selected',String(name===page))}}
-const soundFields={impact:'soundImpact',wet:'soundWet',climax:'soundClimax',voice:'soundVoice',threshold:'soundThreshold'};
+const soundFields={impact:'soundImpact',wet:'soundWet',climax:'soundClimax',voice_volume:'soundVoiceVolume',voice:'soundVoice',threshold:'soundThreshold'};
 function renderSound(settings){
  if(!settings)return;
  for(const [field,id] of Object.entries(soundFields)){
@@ -115,6 +117,7 @@ function renderSound(settings){
   const output=document.getElementById(id+'Value');
   if(output)output.textContent=settings[field];
  }
+ document.getElementById('soundAutoClimaxNoInsert').checked=!!settings.auto_climax_no_insert;
 }
 function soundRequest(command,payload={}){
  return send(command,payload).then(r=>renderSound(r.sound)).catch(e=>{document.getElementById('soundStatus').textContent=String(e)});
@@ -124,6 +127,7 @@ for(const [field,id] of Object.entries(soundFields)){
  control.oninput=()=>{const output=document.getElementById(id+'Value');if(output)output.textContent=control.value};
  control.onchange=()=>soundRequest('sound_set',{[field]:Number(control.value)});
 }
+document.getElementById('soundAutoClimaxNoInsert').onchange=e=>soundRequest('sound_set',{auto_climax_no_insert:e.target.checked});
 document.getElementById('tabSound').onclick=()=>{switchPage('Sound');soundRequest('sound_get')};
 document.getElementById('tabAnimations').onclick=()=>switchPage(true);document.getElementById('tabSettings').onclick=()=>switchPage(false);document.getElementById('tabCamera').onclick=()=>{switchPage('Camera');send('free_camera_get').then(r=>renderFreeCamera(r.free_camera)).catch(e=>document.getElementById('freeCameraStatus').textContent=String(e))};document.getElementById('tabExpression').onclick=()=>{switchPage('Expression');soundRequest('sound_get');send('expression_get').then(r=>renderExpression(r.expression||r.ahegao)).catch(e=>document.getElementById('expressionStatus').textContent=String(e))};document.getElementById('tabExternal').onclick=()=>{switchPage('External');refreshExternal().catch(error=>document.getElementById('externalStatus').textContent=String(error))};
 let externalData={mods:[]};const externalJobs=new Set();

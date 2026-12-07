@@ -12,6 +12,7 @@
 #include "free_camera_math.h"
 #include "character_names.h"
 #include "ui_language_preference.h"
+#include "app_data_paths.h"
 #include <atomic>
 #include <map>
 #include <sstream>
@@ -24,7 +25,7 @@ bool ownerWasEnabled=false,previousNum0=true,fileDialogOpen=false;RECT savedClip
 SliderDrag sliderDrag;Snapshot snapshot;std::map<std::string,bool> groups{{"actor0",true},{"sectionActors",true},{"sectionCalibration",true},{"sectionBones",true},{"sectionPresets",true},{"sectionImport",true},{"sectionLibrary",true},{"partnerCalibration",true},{"mainCalibration",true},{"breastPhysics",true},{"exprStudio",false},{"exprStudioRole",true},{"exprStudioEyes",true},{"exprStudioVowels",true},{"exprStudioMouth",true},{"exprStudioBlushTongue",true},{"exprEyesBrows",true},{"exprMouthTongue",true},{"exprBlush",true},{"exprAutoReset",true},{"externalScan",true},{"externalControls",true}};
 struct Row {std::wstring label;Action action=Action::Stop;int index=0;float value=0;std::string group,boneKey;bool leftDisabled=false,rightDisabled=false,disabled=false,slider=false,notice=false,title=false,noteStyle=false,warning=false,paired=false;Action rightAction=Action::Stop;int rightIndex=0;std::wstring rightLabel;float low=0,high=1,step=.01f;int meshField=0;int y=0,depth=0,rowHeight=34;};std::vector<Row> rows;
 std::wstring Wide(const std::string& text){if(text.empty())return {};int size=MultiByteToWideChar(CP_UTF8,0,text.c_str(),int(text.size()),nullptr,0);std::wstring result(size,L' ');MultiByteToWideChar(CP_UTF8,0,text.c_str(),int(text.size()),result.data(),size);return result;}
-std::filesystem::path LanguagePath(){wchar_t path[MAX_PATH]{};if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,SHGFP_TYPE_CURRENT,path)))return {};return std::filesystem::path(path)/L"BetterEndfield"/L"Interaction"/L"ui-language.txt";}
+std::filesystem::path LanguagePath(){wchar_t path[MAX_PATH]{};if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,SHGFP_TYPE_CURRENT,path)))return {};return EaiPaths::AppDataDir(std::filesystem::path(path))/L"ui-language.txt";}
 void LoadLanguage(){if(auto saved=UiLanguagePreference::Load(LanguagePath()))EaiLanguage::language=*saved;}
 void ChooseLanguage(HWND window){
  HMENU menu=CreatePopupMenu();if(!menu)return;
@@ -312,9 +313,9 @@ Add(T(L"更新全部骨架（實際節點）"),Action::BoneScan);if(Group("fullS
   }
  }
  if(page==7){
-  const wchar_t* labels[]{T(L"啪啪聲音量（%）"),T(L"口交水聲音量（%）"),T(L"高潮音效音量（%）")};
-  const int values[]{snapshot.impact,snapshot.wet,snapshot.climax};
-  for(int i=0;i<3;++i){
+  const wchar_t* labels[]{T(L"啪啪聲音量（%）"),T(L"口交水聲音量（%）"),T(L"高潮音效音量（%）"),T(L"人聲音量（%）")};
+  const int values[]{snapshot.impact,snapshot.wet,snapshot.climax,snapshot.voiceVolume};
+  for(int i=0;i<4;++i){
    Row volume;volume.label=labels[i];
    volume.action=Action::SoundVolume;volume.index=i;volume.slider=true;
    volume.low=0;volume.high=100;volume.step=1;volume.value=float(values[i]);
@@ -322,6 +323,7 @@ Add(T(L"更新全部骨架（實際節點）"),Action::BoneScan);if(Group("fullS
   }
   const wchar_t* voices[]{T(L"關閉"),T(L"少女"),T(L"御姐")};
   Add(std::wstring(T(L"人聲"))+L" · "+voices[snapshot.voice]+L" ▼",Action::VoiceSelect);
+  Add(std::wstring(snapshot.autoClimaxNoInsert?L"☑ ":L"☐ ")+T(L"免插入自動累積高潮"),Action::AutoClimaxNoInsert);
  }
  if(page==3){
  Notice(T(L"已載入的原生 INI 參數可即時預覽。按「保存設定」保留調整，未生效時可重載 EFMI。"));Notice(T(L"請停用其他第一人稱／相機模組並重啟遊戲。"));if(Section("externalScan",T(L"模組掃描"))){Add(T(L"重新掃描"),Action::ExternalScan);Notice(T(L"清單來自 INI；不代表部件正在顯示。"));}

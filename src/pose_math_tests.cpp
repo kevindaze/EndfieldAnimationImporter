@@ -96,6 +96,11 @@ int main(){
  for(auto& v:innerSurface)v.z-=.010f;
  check(!MouthContact::RetainLipContact(innerSurface,triangles,mouth,lipBox,true,hits),
        "the retention volume does not keep a fully separated mesh in contact");
+ auto verticalShift=surface;
+ for(auto& v:verticalShift)v.y-=.022f;
+ check(!MouthContact::LipBoxContact(verticalShift,triangles,lipBox,hits)&&
+       MouthContact::RetainLipContact(verticalShift,triangles,mouth,lipBox,true,hits,.030f),
+       "an open mouth retains a shaft shifted vertically within the open jaw aperture");
  check(MouthContact::OpeningForThickness(.010f)==.010f&&MouthContact::OpeningForThickness(.10f)<.036f,
        "smaller sections use their actual thickness and larger ones approach a safe limit");
  for(auto& v:surface)v.z-=.10f;

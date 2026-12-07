@@ -29,7 +29,7 @@ fs::path StandaloneFolder(const fs::path& local,const fs::path& version,const fs
  constexpr wchar_t digits[]=L"0123456789abcdef";
  std::wstring key;
  for(auto byte:digest){key+=digits[byte>>4];key+=digits[byte&15];}
- return local/L"BetterEndfield/Interaction/Standalone"/version/key;
+ return EaiPaths::AppDataDir(local)/L"Standalone"/version/key;
 }
 
 std::string RandomHex(size_t count){

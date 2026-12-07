@@ -44,7 +44,8 @@ const Presets::Json& BreastProfileFor(const std::string& target){
  const auto& data=BreastDefaults();
  return data.contains(target)?data.at(target):BreastFallbackProfile();
 }
-void RemoveBreastLayer(){breast.shiftR.Restore(breast.right);breast.shiftL.Restore(breast.left);if(!breast.wrote)return;PoseMath::Quaternion q{};if(Living(breast.right)&&Rotation(breast.right,q)&&PoseMath::SameRotation(q,breast.writtenR))WriteRotation(breast.right,breast.baseR);if(Living(breast.left)&&Rotation(breast.left,q)&&PoseMath::SameRotation(q,breast.writtenL))WriteRotation(breast.left,breast.baseL);breast.wrote=false;}
+void RemoveBreastLayerFor(BreastRuntime& b){b.shiftR.Restore(b.right);b.shiftL.Restore(b.left);if(!b.wrote)return;PoseMath::Quaternion q{};if(Living(b.right)&&Rotation(b.right,q)&&PoseMath::SameRotation(q,b.writtenR))WriteRotation(b.right,b.baseR);if(Living(b.left)&&Rotation(b.left,q)&&PoseMath::SameRotation(q,b.writtenL))WriteRotation(b.left,b.baseL);b.wrote=false;}
+void RemoveBreastLayer(){RemoveBreastLayerFor(breast);}
 void ClearBreast(){const bool hadRoot=breast.root!=nullptr;RemoveBreastLayer();breast.cached=false;breast.chestReferenceReady=breast.leverReady=false;breast.outputDegrees=0;breast.actualDropCm=0;if(breast.owned&&breast.root&&leases)leases->release(breast.root,id,breast.lease);breast.pins.reset();breast.root=breast.chest=breast.right=breast.left=breast.entity=breast.model=breast.head=breast.shoulderL=breast.shoulderR=nullptr;breast.owned=false;breast.lease=0;breast.spring.Reset();breast.identity.clear();breast.wasPose=false;if(hadRoot)breast.scanned=0;}
 void* BreastFind(void* node,const std::string& name,Pins& pins,int& budget,int depth=0){if(name.empty()||!node||depth>48||--budget<0)return nullptr;if(ObjectName(node)==name)return node;int count=0;if(!Value(ChildCount,node,count)||count<0||count>2048)return nullptr;for(int i=0;i<count&&budget>0;++i){void* args[]{&i};auto child=pins.Keep(Call(Child,node,args));if(auto found=BreastFind(child,name,pins,budget,depth+1))return found;}return nullptr;}
 bool BindBreast(const std::string& target,bool checkMain=false,bool* outFoundInScene=nullptr){
@@ -52,7 +53,11 @@ bool BindBreast(const std::string& target,bool checkMain=false,bool* outFoundInS
  ClearBreast();if(target.empty()){breast.status="請選擇套用角色";return false;}
  auto pins=std::make_unique<Pins>();int matches=0;void* root=nullptr;void* entity=nullptr;void* model=nullptr;
  auto consider=[&](void* member){if(!member)return;auto m=pins->Keep(Call(Model,member));auto go=m?pins->Keep(Call(ModelGo,m)):nullptr;if(!Living(go)||Presets::Identity(ObjectName(go))!=target)return;root=pins->Keep(Call(GoTransform,go));entity=member;model=go;++matches;};
- if(checkMain)consider(pins->Keep(Call(Main)));
+ if(groupPartnerModel){
+  if(Living(groupPartnerModel)&&Presets::Identity(ObjectName(groupPartnerModel))==target){
+   root=pins->Keep(Call(GoTransform,groupPartnerModel));entity=nullptr;model=groupPartnerModel;matches=1;
+  }
+ }else if(checkMain)consider(pins->Keep(Call(Main)));
  else EachPartner(*pins,[&](void* member,void* go,int){if(Presets::Identity(ObjectName(go))!=target)return;root=pins->Keep(Call(GoTransform,go));entity=member;model=go;++matches;});
 
  if(matches!=1||!Living(root)){breast.status="找不到唯一的指定角色";return false;}
@@ -84,7 +89,8 @@ bool BindBreast(const std::string& target,bool checkMain=false,bool* outFoundInS
  breast.root=root;breast.entity=entity;breast.model=model;breast.right=right;breast.left=left;breast.chest=chest;breast.identity=target;breast.pins=std::move(pins);Log("Breast bones bound: "+target+" right="+ObjectName(right)+" left="+ObjectName(left)+" driver="+ObjectName(chest));return true;
 }
 struct BreastPoseContext {bool borrowed=false,animated=false,paused=false,stopped=false;bool main=false;uint64_t lease=0;float time=0;unsigned loops=0;};
-BreastPoseContext BreastContext(){BreastPoseContext c;if(!pose.pins)return c;c.main=pose.root==breast.root;c.borrowed=c.main||pose.reverse.root==breast.root;if(!c.borrowed)return c;c.lease=c.main?pose.lease:pose.reverse.lease;c.stopped=c.main?pose.mainStopped:pose.partnerStopped;bool controlled=c.main&&bool(pose.controlledClip);c.animated=pose.mode==Mode::Custom&&!c.stopped&&(controlled||pose.clip&&(c.main?pose.clip->targetActor==0:pose.clip->targetActor==1));c.paused=c.animated&&(controlled?pose.mainPaused:pose.clipPaused);c.time=controlled?pose.mainTime:pose.clipTime;c.loops=c.main?0:pose.loopCount;return c;}
+BreastPoseContext BreastContextFor(const Pose& p,const BreastRuntime& b){BreastPoseContext c;if(!p.pins)return c;c.main=p.root==b.root;c.borrowed=c.main||p.reverse.root==b.root;if(!c.borrowed)return c;c.lease=c.main?p.lease:p.reverse.lease;c.stopped=c.main?p.mainStopped:p.partnerStopped;bool controlled=c.main&&bool(p.controlledClip);c.animated=p.mode==Mode::Custom&&!c.stopped&&(controlled||p.clip&&(c.main?p.clip->targetActor==0:p.clip->targetActor==1));c.paused=c.animated&&(controlled?p.mainPaused:p.clipPaused);c.time=controlled?p.mainTime:p.clipTime;c.loops=c.main?0:p.loopCount;return c;}
+BreastPoseContext BreastContext(){return BreastContextFor(pose,breast);}
 std::string BreastActivePartner(){
  if(pose.pins&&Living(pose.targetModel)){
   auto activeId=Presets::Identity(ObjectName(pose.targetModel));
@@ -118,13 +124,15 @@ void PumpBreast(float dt){
  if(!breast.enabled){ClearBreast();breast.status="胸部物理未啟用";return;}
  if(!breastHooks.ready){ClearBreast();breast.status=breastHooks.error.empty()?"胸部物理動畫入口尚未就緒":breastHooks.error;return;}
  bool checkMain=false;
- auto target=BreastTarget(&checkMain);
- const auto partnerFallback=(!checkMain&&!breast.automatic&&!breast.manual.empty())?BreastActivePartner():std::string{};
+ auto target=groupPartnerModel?(Living(groupPartnerModel)?Presets::Identity(ObjectName(groupPartnerModel)):std::string{}):BreastTarget(&checkMain);
+ const auto partnerFallback=(!groupPartnerModel&&!checkMain&&!breast.automatic&&!breast.manual.empty())?BreastActivePartner():std::string{};
  if(breast.reset){ClearBreast();breast.scanned=0;breast.reset=false;}
  if(target.empty()){ClearBreast();breast.status="請選擇套用角色";return;}
  if(breast.root){
   bool found=false;
-  if(breast.entity==nullptr){
+  if(groupPartnerModel){
+   found=Living(groupPartnerModel)&&breast.model==groupPartnerModel;
+  }else if(breast.entity==nullptr){
    found=!checkMain&&breast.model==GeneratedPartner(breast.identity);
   }else if(checkMain){
    auto main=Call(Main);auto model=main==breast.entity?Call(Model,main):nullptr;

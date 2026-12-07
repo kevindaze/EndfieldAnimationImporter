@@ -123,6 +123,6 @@ EAI 套件附有 EFMI 與男管理員的 Ryu 外型。用啟動器啟動遊戲�
 | 外型或調整沒有生效 | 檢查 `mod` 的子資料夾、外型對應角色和依賴，重掃後保存設定。必要時按 **F10** 重載。 |
 | 表情進度條沒有累積 | 確認已勾選「互動高潮自動連動」且動畫播放中；若啟用嘴部或小穴吸附，調整吸附偏移讓部件進入接觸範圍。 |
 
-回報問題時，從啟動器的「開啟日誌目錄」取得 `launch.log` 和 `host.log`，並附上 EAI 版本、角色及重現步驟。要備份設定與動畫庫，在啟動器按「開啟資料目錄」，再複製整個 `Interaction` 資料夾。
+回報問題時，從啟動器的「開啟日誌目錄」取得 `launch.log` 和 `host.log`，並附上 EAI 版本、角色及重現步驟。要備份設定與動畫庫，在啟動器按「開啟資料目錄」，再複製整個 `Endfield` 資料夾（位於 `%LOCALAPPDATA%\AnimationImporter\Endfield`）。
 
 胸部骨架與角色預設資料參考 [Secondary-bodyphysics](https://github.com/Sp1cHless/Arknights-Endfield-Plugin-Secondary-bodyphysics)。

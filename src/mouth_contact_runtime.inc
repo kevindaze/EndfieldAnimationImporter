@@ -169,7 +169,7 @@ void UpdateMouthAudio(bool touching){
  mouthContact.loopRequested=touching;
  if(touching){
   mouthContact.loopPlaying=interactionAudio.Play(1,L"mouthAudio.wav",soundSettings.wet,true);
-  if(soundSettings.voice)interactionAudio.Play(2,VoiceClip(L"oral.wav"),100,true);
+  if(soundSettings.voice&&soundSettings.voiceVolume>0)interactionAudio.Play(2,VoiceClip(L"oral.wav"),soundSettings.voiceVolume,true);
   else interactionAudio.Stop(2);
  }else{
   interactionAudio.Stop(1);interactionAudio.Stop(2);mouthContact.loopPlaying=false;
@@ -177,19 +177,21 @@ void UpdateMouthAudio(bool touching){
 }
 void UpdateInteractionVoice(bool playing,bool burst){
  const auto now=GetTickCount64();
- const bool eligible=playing&&soundSettings.voice&&!burst&&mouthContact.target==MouthContact::Attachment::Pelvis;
- if(interactionAudio.moanGrace.Active(eligible,mouthContact.insertedDuringPlayback,now)){
-  interactionAudio.Play(3,VoiceClip(L"moan.wav"),100,true);
+ const bool voiceOn=soundSettings.voice&&soundSettings.voiceVolume>0;
+ const bool autoMoan=soundSettings.autoClimaxNoInsert&&mouthContact.target!=MouthContact::Attachment::Mouth;
+ const bool eligible=playing&&voiceOn&&!burst&&(mouthContact.target==MouthContact::Attachment::Pelvis||autoMoan);
+ if(interactionAudio.moanGrace.Active(eligible,mouthContact.insertedDuringPlayback||autoMoan,now)){
+  interactionAudio.Play(3,VoiceClip(L"moan.wav"),soundSettings.voiceVolume,true);
  }else{
   interactionAudio.Stop(3);
  }
  if(playing&&burst&&!interactionAudio.burst){
-  if(soundSettings.voice)interactionAudio.Play(4,VoiceClip(L"climax.wav"),100,false);
+  if(voiceOn)interactionAudio.Play(4,VoiceClip(L"climax.wav"),soundSettings.voiceVolume,false);
  }
  if(playing&&!burst&&interactionAudio.burst&&soundSettings.climax){
   interactionAudio.Play(5,L"climaxBubble.wav",soundSettings.climax,false);
  }
- if(!playing||!burst||!soundSettings.voice)interactionAudio.Stop(4);
+ if(!playing||!burst||!voiceOn)interactionAudio.Stop(4);
  if(!playing||!soundSettings.climax)interactionAudio.Stop(5);
  interactionAudio.burst=playing&&burst;
 }
@@ -1058,7 +1060,8 @@ void PumpMouth(float dt){
    }
   }else if(mouthContact.lips.touching){
    retainedOverlap=RetainLipContact(mouthContact.lipFrameVertices,mouthContact.triangles,entrance,half,
-                                    mouthContact.lips.HasEntered(),mouthContact.contactRayHits);
+                                    mouthContact.lips.HasEntered(),mouthContact.contactRayHits,
+                                    mouthContact.lips.opening);
   }
  }
  mouthContact.lips.Step(touching,retainedOverlap,inserted,target,dt);

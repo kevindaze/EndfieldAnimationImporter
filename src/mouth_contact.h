@@ -280,10 +280,12 @@ inline bool LipInsertionContact(const std::vector<Vector3>& points,const std::ve
 }
 
 inline bool RetainLipContact(const std::vector<Vector3>& points,const std::vector<size_t>& indices,
-                             const Entrance& entrance,Vector3 half,bool entered,std::vector<float>& rayHits){
+                             const Entrance& entrance,Vector3 half,bool entered,std::vector<float>& rayHits,
+                             float currentOpening=0){
  if(entered){
-  // Keep the original outer edge and check farther inside the mouth.
-  const Vector3 aperture{std::max(entrance.width,half.x+.002f),half.y+.004f,half.z+.0045f};
+  // Keep the original outer edge and expand vertically to match the currently open mouth aperture.
+  const float openHalfY=std::max(half.y+.004f,std::max(0.f,currentOpening)*.75f+.004f);
+  const Vector3 aperture{std::max(entrance.width,half.x+.004f),openHalfY,half.z+.0045f};
   return LipBoxContact(points,indices,aperture,rayHits,-.0015f);
  }
  return LipBoxContact(points,indices,Add(half,{.002f,.002f,.003f}),rayHits);

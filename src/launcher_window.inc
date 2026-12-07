@@ -158,7 +158,7 @@ struct LauncherWindow {
    if(reinterpret_cast<INT_PTR>(ShellExecuteW(window,L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
     throw std::runtime_error("Windows 無法開啟 mod 資料夾。");
   }else if(id==OpenData||id==OpenLog){
-   auto directory=LocalData()/L"BetterEndfield/Interaction";
+   auto directory=EaiPaths::AppDataDir(LocalData());
    if(id==OpenLog)directory=StandaloneFolder(LocalData(),EAI_VERSION_W,PackageRoot());
    fs::create_directories(directory);
    if(reinterpret_cast<INT_PTR>(ShellExecuteW(window,L"open",directory.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)

@@ -1,3 +1,203 @@
+## 4.0.0（2026-12-09）
+
+- **正式推出 OpenXR 同幀真雙眼立體 VR 大改版，並補齊三語使用手冊 VR 操作專節**（`module.json`、`src/diagnostic.cpp`、`README.md`、`README.en.md`、`README.ja.md`）：
+  - **同幀真雙眼立體渲染與零崩潰架構**：以兩台獨立 `HGAdditionalCameraData` 雙眼相機交由 Unity 原生渲染迴圈同幀繪製至 **HDR 16-bit 浮點離屏緩衝（`ARGBHalf`）**，支援完整原生解析度與 FXAA 空間抗鋸齒；透過動態掛鉤 `HGCamera` 投影管線精準注入各眼 OpenXR 非對稱視野與傾角光學，消除 360° 轉頭變形，並搭配 Pose 鎖定 TimeWarp 提供穩固 1:1 臨場感。
+  - **完整 VR 手把操作與跨頭顯相容**：內建視線自由移動、段落／平滑轉向、右握鍵抓世界微調、左握鍵切換純淨觀賞、VR 空間懸浮 EAI 面板與雙手雷射點擊，全面相容 Meta Quest 3 / 3S / 2 / Pro、PICO 4 / Ultra、Valve Index 等 OpenXR 頭顯；關閉啟動器「VR 啟動模式」時與一般模式完全隔離。
+  - **介面清理與使用手冊更新**：移除外部模型調整頁會引發崩潰的「停用橋接」按鈕，並於繁中／英文／日文 README 新增「VR 模式與操作」與 VR 排解問題說明。
+- 通過 `4.0.0` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 3.18.1 回退檔位於 `artifacts/rollback/3.18.1`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.18.1（2026-12-09）
+
+- 啟用 **HDR 16-bit 浮點離屏雙眼渲染緩衝（`RenderTextureFormat.ARGBHalf` / `R16G16B16A16_FLOAT`）** 以提升 VR 畫面暗部漸層、高光過渡與色彩細緻度（`src/diagnostic.cpp`、`src/vr_camera_runtime.inc`）：
+  - 新增 `RenderTexture(int, int, int, RenderTextureFormat)` 建構子契約，優先以 16-bit 浮點 HDR 格式建立雙眼 `RenderTexture`，並保留自動退回標準 8-bit 緩衝的安全保護；輸出階段自動配合 D3D11 OpenXR sRGB Swapchain 完成硬體線性轉 sRGB。
+- 通過 `3.18.1` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機 HDR16F 色彩亮度與畫質表現待頭顯上機確認。
+- 3.18.0 回退檔位於 `artifacts/rollback/3.18.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.18.0（2026-12-09）
+
+- **VR 同幀真雙眼立體模式正式定版，並以實機驗證舒適參數作為預設值**（`src/vr_math.h`、`src/overlay_panel.h`、`src/diagnostic.cpp`、`ui/index.html`）：
+  - 在 `3.17.12` 透過動態掛鉤 `HGCamera` 投影管線成功消除 Meta Quest 3 360° 轉頭魚眼／拉扯變形後，將預設 **世界縮放** 調整為 **`3.00`**、預設 **瞳距倍率（IPD）** 調整為 **`0.15`**（並同步更新 `vr_schema = 5` 與網頁／懸浮面板預設值），新舊安裝均可直接獲得自然立體景深與空間感。
+- 通過 `3.18.0` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 3.17.12 回退檔位於 `artifacts/rollback/3.17.12`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.12（2026-12-09）
+
+- 改以 IL2CPP 反射動態探索並掛鉤終末地 `HGCamera` 投影方法，針對 Meta Quest 3 非對稱／傾角光學精準注入雙眼投影矩陣（`src/vr_camera_runtime.inc`）：
+  - **動態探索與安全修補 `HGCamera` 投影矩陣**：修正 `3.17.11` 靜態簽章未命中導致仍走對稱裁切的問題；改於執行期透過 `il2cpp_class_get_methods` 枚舉 `HGCamera` 所有投影／長寬比／視角常數方法簽章並依實際參數型別掛鉤 `BuildSceneRTAspectProjection` 與 `GetJitteredProjectionMatrix`。
+  - **保留管線原生深度慣例與 Y 軸方向**：於 `PatchProjForVrEye` 保留 `HGRenderPipeline` 原本的近遠裁剪深度列與 D3D11 Y 軸符號，只精準覆寫雙眼非對稱水平／垂直光軸與焦距元素，同時記錄 Quest 3 實機雙眼 OpenXR 視野角、傾角四元數與原始／覆寫矩陣供驗證。
+- 通過 `3.17.12` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機 Meta Quest 3 360° 轉頭零變形效果待頭顯上機確認。
+- 3.17.11 回退檔位於 `artifacts/rollback/3.17.11`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.11（2026-12-09）
+
+- 直接掛鉤終末地 `HGCamera` 投影管線以消除轉頭 360° 的魚眼／拉扯／呼吸變形感並對齊 GF2VR 原生非對稱光學（`src/vr_camera_runtime.inc`）：
+  - **掛鉤 `HGCamera.BuildSceneRTAspectProjection` 與 `HGCamera.GetJitteredProjectionMatrix`**：透過 `HGCamera.m_AdditionalCameraData` 精準辨識兩台獨立 VR 雙眼相機（`Camera.main` 與 UI 相機完全走原始流程不受影響），在 `HGRenderPipeline` 內部直接注入各眼真實 OpenXR `views[eye].fov` 的非對稱投影矩陣 `BuildUnityAsymmetricProjection`，並切換為 **1:1 無裁切直通 Blit（`BlitDirectEyeToRtv`）**，保留 100% 原生像素清晰度並徹底消除視野倍率誤差造成的魚眼／呼吸變形。
+- 通過 `3.17.11` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機 360° 轉頭零變形與畫質效果待頭顯上機確認。
+- 3.17.10 回退檔位於 `artifacts/rollback/3.17.10`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.10（2026-12-09）
+
+- 自外部模型調整頁面移除「停用橋接」按鈕（`src/overlay_panel.cpp`、`ui/index.html`），保留「保存設定」與原本的參數／網格調整流程，避免誤觸造成遊戲崩潰。
+- 通過 `3.17.10` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 3.17.9 回退檔位於 `artifacts/rollback/3.17.9`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.9（2026-12-09）
+
+- 大幅提升同幀真雙眼 VR 畫質與 1:1 身歷其境空間鎖定感（`src/vr_math.h`、`src/vr_openxr_runtime.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/diagnostic.cpp`）：
+  - **高畫質與抗鋸齒**：將預設渲染解析度倍率由 `0.75` 提升至 **`1.0`（完整原生建議解析度，單軸上限放寬至 `2560`，透過 `vr_schema=4` 自動套用）**，並在獨立雙眼相機上啟用單通道空間抗鋸齒 **`FXAA`（`antialiasing=1`）**，消除低解析模糊與邊緣鋸齒且不引入時間殘影。
+  - **1:1 真實世界空間感與 Pose 鎖定 TimeWarp**：記錄每幀實際渲染雙眼所用的 `XrPosef` 並精準傳給 OpenXR 合成層（頭部移動／轉頭時畫面穩固鎖定於 3D 空間不飄移）；同時直接從 `eyeCam[0]` 回讀 `HGRenderPipeline` 實際使用的 `projectionMatrix` 換算真實 `vfov` 與 `aspect` 餵給非對稱 Blit，並將雙眼相機 `nearClipPlane` 設為 `0.05m` 方便近距離貼近觀賞。
+- 通過 `3.17.9` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機高畫質清晰度、空間臨場感與景深自然度待頭顯上機確認。
+- 3.17.8 回退檔位於 `artifacts/rollback/3.17.8`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.8（2026-12-09）
+
+- 徹底移除手動 `Camera.Render()` 以根除 `unityplayer.dll` 崩潰，並修復獨立雙眼相機對焦與比例問題（`src/diagnostic.cpp`、`src/vr_camera_runtime.inc`）：
+  - **交由 Unity 原生渲染迴圈同幀繪製雙眼**：依 Windows 應用程式事件日誌確認先前 `0xC0000005` 皆源自腳本階段手動呼叫 `Camera.Render()` 重入 `unityplayer.dll` 渲染／剔除執行緒；本版改將兩台獨立 `HGAdditionalCameraData` 雙眼相機直接設為 `Camera.enabled = true`（`depth = -100 / -99`），由 Unity 原生渲染迴圈自動在安全階段繪製至雙眼 `RenderTexture`，腳本階段僅更新姿勢與視野，完全消除手動 `Camera.Render()` 重入風險。
+  - **修正對焦與立體比例**：同時套用 `Camera.set_usePhysicalProperties(false)` 與 `Camera.ResetAspect()` 清除從主相機複製來的 16:9 比例與實體鏡頭焦距，搭配精算對稱視野（`RequiredSymmetricVfovDegrees`）與精準 OpenXR `XrFovf` 非對稱光軸 Blit，讓左右眼輕鬆對焦並呈現自然立體景深。
+- 通過 `3.17.8` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機雙眼對焦、景深自然度與長時間零崩潰穩定度待頭顯上機確認。
+- 3.17.7 回退檔位於 `artifacts/rollback/3.17.7`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.7（2026-12-09）
+
+- 將獨立 `HGAdditionalCameraData` 雙眼相機升級為 **與 GF2VR 一致的原生非對稱光學投影＋`TailLateTick` 單次離屏渲染**（`src/diagnostic.cpp`、`src/free_camera_runtime.inc`、`src/vr_camera_runtime.inc`）：
+  - **對齊 GF2VR 真實立體景深**：建立獨立雙眼相機時關閉 `Camera.usePhysicalProperties`（停用實體鏡頭焦距覆寫），並在無 TAA 抖動的獨立雙眼相機上直接套用 `BuildUnityViewMatrix`（`worldToCameraMatrix`）＋`BuildUnityAsymmetricProjection`（`projectionMatrix`）＋1:1 直通 Blit，消除 `Camera.aspect` 殘留比例與二次裁切造成的立體景深差異。
+  - **提升長時間穩定度**：將雙眼離屏 `Camera.Render()` 從 `CinemachineBrain.PushStateToUnityCamera` 移至每幀僅觸發一次的 `CameraManager.TailLateTick` 尾端，並移除執行中反覆覆寫 `HGAdditionalCameraData` 的操作。
+- 通過 `3.17.7` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機雙眼景深與長時間穩定度待頭顯上機確認。
+- 3.17.6 回退檔位於 `artifacts/rollback/3.17.6`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.6（2026-12-09）
+
+- 修正 `3.17.5` 在載入畫面提前建立雙眼相機且複製參考型別欄位造成的載入崩潰（`src/vr_camera_runtime.inc`）：
+  - **純值型別白名單複製**：`CopyHgAdditionalCameraData` 改為僅複製安全的純數值設定欄位（`hgRenderPath`、`clearColorMode`、`backgroundColorHDR`、`enableAlpha`、`volumeLayerMask`、`probeLayerMask`、`flipYMode` 等），完全不與 `Camera.main` 共用任何參考型別物件，並關閉 `customRenderingSettings`／`antialiasing`／`allowDynamicResolution`／`hasPersistentHistory`。
+  - **載入完成保護與失敗即時清理**：新增 `IsVrWorldReady()` 檢查 `SquadManager.get_isSquadLoading == false`，並於進入世界穩定 2.5 秒後才建立與呼叫離屏雙眼相機；若 `Camera.Render()` 發生異常則立即呼叫 `ReleaseVrDualEyeRts()` 銷毀離屏相機物件再回退，避免殘留物件觸發崩潰。
+- 通過 `3.17.6` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機載入與獨立雙眼出圖效果待頭顯上機確認。
+- 3.17.5 回退檔位於 `artifacts/rollback/3.17.5`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.5（2026-12-08）
+
+- 實作 `HGAdditionalCameraData` 完整欄位複製，修復獨立離屏雙眼相機於 Endfield `HGRenderPipeline` 輸出黑屏的問題（`src/diagnostic.cpp`、`src/vr_camera_runtime.inc`）：
+  - 透過 `Component.GetComponent(typeof(HGAdditionalCameraData))` 讀取 `Camera.main` 的真實管線設定，並經由 IL2CPP 欄位反射（`CopyHgAdditionalCameraData`）將 `hgRenderPath`、`clearColorMode`、`volumeLayerMask`、`probeLayerMask`、`m_RenderingPathCustomFrameSettings` 等實例欄位完整複製至兩台獨立雙眼相機。
+  - 同時跳過私有歷史／除錯註冊欄位、將 `m_Camera` 重新指向各眼相機，並於獨立雙眼相機上關閉 `antialiasing`（停用 TAA／DLSS）、`allowDynamicResolution` 與 `hasPersistentHistory`，在不更動主相機 `targetTexture` 的前提下讓 `HGRenderPipeline` 正常繪製雙眼場景且避免景深／歷史緩衝異常。
+- 通過 `3.17.5` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機雙眼出圖、景深自然度與穩定度待頭顯上機確認。
+- 3.17.4 回退檔位於 `artifacts/rollback/3.17.4`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.4（2026-12-08）
+
+- 修正 `3.17.3` 主相機離屏渲染造成的崩潰與景深異常，並解決 `3.17.2` 獨立雙眼相機黑畫面問題（`src/diagnostic.cpp`、`src/vr_camera_runtime.inc`）：
+  - **為獨立離屏雙眼相機掛載 `HGAdditionalCameraData`**：解析並掛載 Endfield `HG.RenderPipelines.Runtime.dll` 內的 `HG.Rendering.Runtime.HGAdditionalCameraData`（保持 `GameObject` 啟用以完成管線初始化，僅將 `Camera.enabled` 設為 `false` 供手動 `Camera.Render()` 呼叫），使兩台獨立雙眼相機得以正確繪製場景，完全不再更動 `Camera.main.targetTexture`，徹底消除主相機 TAA／DLSS／景深緩衝切換造成的崩潰與景深不自然現象。
+  - **安全回退保護**：若環境缺少 `HGAdditionalCameraData` 合約則安全回退至穩定的主畫面串流路徑，不觸碰主相機 `targetTexture`。
+- 通過 `3.17.4` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機獨立雙眼出圖、景深自然度與穩定度待頭顯上機確認。
+- 3.17.3 回退檔位於 `artifacts/rollback/3.17.3`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.3（2026-12-08）
+
+- 修正 `3.17.2` 同幀真雙眼立體模式顯示黑畫面的問題（`src/vr_camera_runtime.inc`）：
+  - Endfield 的 `HGRenderPipeline` 僅對掛有遊戲原生相機資料（`HGCameraData`）的 `Camera.main` 執行繪製，空白新建的離屏 `Camera` 會被管線略過而輸出全黑畫面。本版改回以 `Camera.main` 同幀依序渲染左右眼至 16 倍數對齊的雙眼 `RenderTexture` 池並立即還原主相機 `targetTexture`，同時保留 `3.17.2` 的全覆蓋對稱視野（`RequiredSymmetricVfovDegrees`）＋精準 OpenXR `XrFovf` 非對稱光軸 Blit 與 SRV 安全生命週期，兼顧正常出圖、精準對焦與穩定度。
+- 通過 `3.17.3` Release 編譯、`vr_math_tests`、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機雙眼出圖、對焦感與穩定度待頭顯上機確認。
+- 3.17.2 回退檔位於 `artifacts/rollback/3.17.2`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.2（2026-12-08）
+
+- 修正 `3.17.1` 同幀真雙眼立體模式下的 **雙眼對焦偏移** 與 **切換渲染模式／場景轉換時的 `0xC0000005` 崩潰**（`src/vr_math.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/vr_math_tests.cpp`）：
+  - **徹底修正雙眼對焦感**：兩台獨立離屏雙眼相機改以涵蓋左右眼全非對稱視錐的精算對稱視野（`RequiredSymmetricVfovDegrees`）搭配實際左右眼 IPD 位置與旋轉渲染，再由 D3D11 合成器依各眼真實 OpenXR `XrFovf` 做精準非對稱光軸對齊（`BlitSrvToRtv`），完全避開 Endfield `HGRenderPipeline` 內部 TAA 重建對稱投影導致的左右眼光軸偏差。
+  - **修復雙眼 SRV 跨執行緒釋放競爭與載入保護**：切換渲染模式時保留已建立的離屏雙眼 RT／相機池，並改於 D3D11 Present 執行緒透過 `dualEyeClearPending` 安全釋放 SRV；於無主控角色或場景切換期間暫停離屏 `Camera.Render()`，同時補上 Swapchain 索引邊界檢查。
+- 通過 `3.17.2` Release 編譯、`vr_math_tests`（新增全覆蓋對稱視野覆蓋驗證）、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機雙眼對焦感與長時間穩定度待頭顯上機確認。
+- 3.17.1 回退檔位於 `artifacts/rollback/3.17.1`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.1（2026-12-08）
+
+- 修正 `3.17.0` 同幀真雙眼立體模式下的 **瞳距／光軸偏移** 與 **奇數解析度／主相機渲染管線崩潰（`0xC0000094`）**（`src/vr_math.h`、`src/vr_openxr_runtime.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/diagnostic.cpp`、`src/vr_math_tests.cpp`）：
+  - **獨立離屏雙眼相機（比照 GF2VR 隔離架構）**：建立兩組獨立隱藏 `Camera` 物件並透過 `Camera.CopyFrom(Camera.main)` 同步設定、各自常駐綁定雙眼 `RenderTexture`，不再反覆切換主相機的 `targetTexture` 與投影矩陣，同時將雙眼 Swapchain 與 `RenderTexture` 寬高對齊為 16 的倍數，避免 `HGRenderPipeline` 因奇數高度或解析度切換觸發整數除以零崩潰。
+  - **修正雙眼瞳距與光軸對齊**：為每眼同步設定完整 `Transform`（保留各眼頭顯校準旋轉）、`Camera.fieldOfView`、`Camera.worldToCameraMatrix`（`BuildUnityViewMatrix`）、`Camera.projectionMatrix`（`BuildUnityAsymmetricProjection`）與 `Camera.ResetCullingMatrix()`，並於首幀自動回讀 `Camera.get_projectionMatrix` 檢查管線是否保留非對稱投影——若被管線覆寫為對稱投影，則自動改走非對稱視錐裁切 Blit 路徑，確保左右眼光軸與 FOV 精準對齊。
+- 通過 `3.17.1` Release 編譯、`vr_math_tests`（新增視圖矩陣與 16 倍數解析度對齊驗證）、`panel_layout_tests`、`language_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機雙眼瞳距與穩定度待頭顯上機確認。
+- 3.17.0 回退檔位於 `artifacts/rollback/3.17.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.17.0（2026-12-08）
+
+- 實作 **同幀真雙眼立體渲染（True Same-Frame Dual-Eye Stereo）並設為 VR 模式預設**，同時整合 **左／右食指板機點擊進遊戲** 與 **VR 專屬 1～9 動畫快捷欄**（`src/vr_math.h`、`src/vr_openxr_runtime.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/overlay_panel.h`、`src/overlay_panel.cpp`、`src/diagnostic.cpp`、`ui/index.html`）：
+  - **同幀真雙眼立體（預設）**：每幀透過 Unity `Camera.main` 搭配兩張 `RenderTexture` 與各眼實際 OpenXR 非對稱投影矩陣（`BuildUnityAsymmetricProjection`）呼叫 `Camera.Render()`，於同一毫秒同時繪製左眼與右眼並透過 `GetNativeTexturePtr()` 直接提交至 OpenXR 雙眼 Swapchain，兼顧 GF2VR 級別的真實立體深度與防抖動表現（附「雙眼上下翻轉 (D3D11 RT)」開關，預設開啟；不支援時自動安全回退單眼 6DoF）。
+  - **左／右食指板機直接進入遊戲**：浮空面板未開啟時，扣下左或右食指板機依雷射指向送出 Win32 滑鼠左鍵點擊，無須碰實體滑鼠即可點擊主畫面「進入遊戲」與遊戲內 2D 選單。
+  - **VR 專屬 1～9 動畫快捷欄**：浮空 EAI 面板左側新增緊貼主面板的 1～9 格縱向動畫快捷按鈕（顯示編號、動作名稱與播放高亮），以板機直接點擊即可開始／停止對應的小鍵盤 1～9 配對動作（僅於 VR 浮空面板顯示，不影響桌面模式）。
+- 通過 `3.17.0` Release 編譯、`vr_math_tests`（含 Unity 非對稱投影矩陣驗證）、`panel_layout_tests`、`language_tests` 與 6 項部署檔案 SHA-256 核對；暫存建置目錄（`eai-build-3.16.0`、`eai-build-3.17.0`）已移至 `artifacts/trash/`。同幀真雙眼實機立體效果與快捷欄操作待頭顯上機確認。
+- 3.15.2 回退檔位於 `artifacts/rollback/3.15.2`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.15.2（2026-12-08）
+
+- 修正進入 3D 世界後畫面劇烈抽蓄抖動，並新增雙手常駐 3D 雷射光束與專用浮空面板點擊處理（`src/vr_math.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/overlay_panel.cpp`、`src/diagnostic.cpp`）：
+  - **消除畫面抽蓄**：VR 模式預設切換為最穩定的「單眼 6DoF 頭追」（避免遊戲內 TAA／DLSS 與交替眼幀序衝突），並移除每幀重複寫入相機的呼叫，改為僅在 `CinemachineBrain.PushStateToUnityCamera` 之後寫入一次（透過 `vr_schema=2` 自動套用至舊設定，仍可在面板手動切回立體模式）。
+  - **常駐 3D 手把指示雷射**：在左右眼 OpenXR Swapchain 直接繪製雙手立體雷射光束（平常為亮青色、扣下左右食指板機變為亮橘色，指向浮空 EAI 面板時自動截斷停在準心位置）。
+  - **修正浮空面板左右板機無法點擊**：浮空面板貼圖改由 D3D11 Dynamic Staging Texture 經 `CopyResource` 上傳至 OpenXR Quad Swapchain，並新增面板專用 `WM_APP+11` 指標與點擊訊息處理，不依賴 Windows 視窗焦點與 `SetCapture`，確保左／右食指板機可穩定點選按鈕、切換分頁、循環切換下拉項目與拖曳滑桿。
+- 通過 `3.15.2` Release 編譯、`vr_math_tests`、`panel_layout_tests` 與 3 項部署檔案 SHA-256 核對；建置暫存目錄已移至 `artifacts/trash/eai-build-3.15.2`。頭顯實機雷射顯示、面板點擊與 6DoF 穩定度待上機確認。
+- 3.15.1 回退檔位於 `artifacts/rollback/3.15.1`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.15.1（2026-12-08）
+
+- 修正 VR 模式在主畫面／載入畫面卡住進不去與日誌洗版的問題（`src/diagnostic.cpp`、`src/vr_camera_runtime.inc`）：
+  - 在 `Squad()` 與 `PumpVrRuntime()` 加入主控角色存在檢查（`Call(Main)`），於主畫面或載入畫面尚未進入遊戲世界前不存取未初始化的 `SquadManager.get_slotCount`，也不提早接手主畫面相機與 UI；進入 3D 世界後自動啟用 6DoF 自由相機、手把移動與右手 A 鍵浮空面板。
+- 通過 `3.15.1` Release 編譯、`vr_math_tests` 與 3 項部署檔案 SHA-256 核對；建置暫存目錄已移至 `artifacts/trash/eai-build-3.15.1`。主畫面進入流程與 VR 實機體驗待上機確認。
+- 3.15.0 回退檔位於 `artifacts/rollback/3.15.0`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.15.0（2026-12-08）
+
+- 新增 VR 浮空 EAI 面板操作、修正下拉選單自動收起與立體模式掉幀問題（`src/overlay_panel.h`、`src/overlay_panel.cpp`、`src/vr_math.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/diagnostic.cpp`、`ui/index.html`）：
+  - **VR 浮空 EAI 面板（OpenXR `XrCompositionLayerQuad`）**：
+    - 按 **右手 A 鍵** 於右手位置產生面向使用者的浮空 EAI 面板（再按一次關閉）。
+    - **左／右手手把指向面板** 會即時高亮懸停列並繪製發光準心（瞄準為青色空心環、點擊為亮橘色實心點）。
+    - 扣下 **左／右板機鍵** 即可點擊按鈕、切換下拉項目與拖曳滑桿；指向面板時推左搖桿可上下捲動列表。
+  - **修正下拉選單馬上收起**：為所有 `TrackPopupMenuEx` 呼叫加入開啟保護，避免面板每 100ms 定時更新呼叫 `SetWindowPos` 造成下拉選單立刻被關閉。
+  - **修正同步成對立體／快速交替眼嚴重掉幀**：
+    - 修正左右眼在每幀被重複翻轉兩次的 Bug（改為每幀只在 `PumpVrRuntime` 推進一次），並快取 `Camera.set_fieldOfView` 避免每幀重複反射寫入。
+    - 精簡 Blit 著色器取樣次數（由 9-tap 降至 1-tap＋4-tap RCAS），並新增 **VR 渲染倍率**（預設 `0.85`，範圍 `0.50～1.20`）兼顧清晰度與流暢度。
+- 通過 `3.15.0` Release 編譯、`vr_math_tests`（含射線與浮空面板交點測試）、`panel_layout_tests`、`language_tests` 與 6 項部署檔案 SHA-256 核對；建置暫存目錄已移至 `artifacts/trash/eai-build-3.15.0`。VR 浮空面板實機操作與立體幀率待頭顯上機確認。
+- 3.14.0 回退檔位於 `artifacts/rollback/3.14.0`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.14.0（2026-12-08）
+
+- 升級 VR 模式為完整自由相機＋GF2VR 手把移動體驗，並大幅改善轉頭同步與畫質（`src/vr_math.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/overlay_panel.cpp`、`ui/index.html`）：
+  - **預設使用自由相機**：以 VR 模式進入場景後，預設採用「自由觀賞（自由相機預設）」錨點，可直接環繞與靠近角色觀賞。
+  - **GF2VR 風格 OpenXR 手把移動**（相容 Quest／VDXR／Pico 4／Valve Index）：
+    - **左搖桿**：沿頭顯視線方向自由移動（抬頭／低頭推動可同步上下移動）。
+    - **右搖桿**：30° 段落轉向（可切換平滑轉向）。
+    - **右握鍵（Grip）**：抓空氣拖動世界，輕鬆做近距離立體微調。
+    - **左搖桿下壓**：視角置中並回到原始相機參考點（同 F7）。
+    - **左握鍵（Grip）**：快速切換隱藏／顯示遊戲 UI。
+  - **改善轉頭雙眼不同步**：為左右眼各自保存渲染當下的 `XrPosef` 供 OpenXR ATW 獨立重投影，並在同步成對立體模式鎖定同對頭姿以降低轉頭重影與抖動。
+  - **畫質升級**：修正 `R8G8B8A8_UNORM` 寫入 `UNORM_SRGB` 造成的雙重 Gamma 發灰問題、升級 5-Tap Catmull-Rom 雙三次超採樣與 RCAS 抗振鈴銳化，並於 Num0／網頁面板新增 **1:1 方形高畫質視窗**（1440／1800／2160，關閉 VR 自動還原）、移動速度與轉向／抓世界開關及三語翻譯。
+- 通過 `3.14.0` Release 編譯、`vr_math_tests`（含手把移動／段落轉向／抓世界單元測試）、`panel_layout_tests`、`language_tests` 與 6 項部署檔案 SHA-256 核對；建置暫存目錄已移至 `artifacts/trash/eai-build-3.14.0`。手把實機操作與畫面品質待頭顯上機驗證。
+- 3.13.3 回退檔位於 `artifacts/rollback/3.13.3`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.13.3（2026-12-08）
+
+- 修正 VR 模式下未手動點「連接遊戲入口」時只顯示 2D 平面畫面的問題（`src/diagnostic.cpp`、`src/vr_camera_runtime.inc`）：
+  - 以啟動器 VR 模式啟動後，模組自動定時嘗試連接遊戲入口，無需手動點「連接遊戲入口」即自動接手 `Camera.main` 的 6DoF 頭追、左右眼立體視差與頭顯廣角 FOV，並於日誌記錄 `[VR] 6DoF VR camera active`。
+- 通過 `3.13.3` Release 編譯、`vr_math_tests` 與 3 項部署檔案 SHA-256 核對；建置暫存目錄已移至 `artifacts/trash/eai-build-3.13.3`。頭顯實機 6DoF 沉浸效果待上機確認。
+- 3.13.2 回退檔位於 `artifacts/rollback/3.13.2`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.13.2（2026-12-08）
+
+- 修正 VR 雙眼無法聚焦／光學中心錯位問題（`src/vr_openxr_runtime.cpp`）：
+  - `BlitSrvToRtv` 改以各眼實際 OpenXR 非對稱視場角（`XrFovf`）對映 Unity 對稱渲染畫面，使左右眼在正前方光學軸中心完全重合，並於著色器針對視場外圍補黑邊，消除原本約 10° 的雙眼水平重影。
+- 通過 `3.13.2` Release 編譯、`vr_math_tests` 與 3 項部署檔案 SHA-256 核對；建置暫存目錄已移至 `artifacts/trash/eai-build-3.13.2`。頭顯實機合焦效果待上機確認。
+- 3.13.1 回退檔位於 `artifacts/rollback/3.13.1`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.13.1（2026-12-08）
+
+- 修正 VR 模式啟動後未自動接入 OpenXR 頭顯與 F8 快捷鍵未觸發的問題：
+  - 以啟動器 VR 模式進入遊戲時自動啟用 OpenXR 連線，不再需要先手動點「連接遊戲入口」才開始串流。
+  - 同時掛鉤 `IDXGISwapChain::Present` 與 `IDXGISwapChain1::Present1` 並過濾小尺寸副視窗，且在 Present 內直接響應 **F8** 切換串流、記錄首次 Present 與 OpenXR 狀態診斷日誌；進遊戲連接入口後自動同步接手 6DoF 立體相機追蹤。
+- 通過 `3.13.1` Release 編譯、`vr_math_tests` 與 `panel_layout_tests` 驗證及 3 項部署檔案 SHA-256 核對；建置暫存目錄已移至 `artifacts/trash/eai-build-3.13.1`。頭顯實機連線與立體畫面待上機確認。
+- 3.13.0 回退檔位於 `artifacts/rollback/3.13.0`（330 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 3.13.0（2026-12-08）
+
+- 新增原生 OpenXR VR 模式支援：
+  - **啟動器新增「VR 模式（OpenXR）」切換按鈕**（`EAI.Launcher.exe`）：開啟後以 VR 模式啟動遊戲並記住偏好，同時於啟動前確認 `openxr_loader.dll` 就緒並寫入 VR 啟動旗標；未勾選時完全不載入 OpenXR 或 DX11 掛鉤，與一般模式行為完全一致。
+  - **OpenXR D3D11 串流與相機追蹤（`src/vr_math.h`、`src/vr_openxr_runtime.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`）**：以與 EFMI 相容的底層原生 `ID3D11Device` 建立 OpenXR Session 與雙眼 Swapchain，支援同步成對立體（防抖動）、快速交替眼、單眼 6DoF 頭追，以及跟隨相機（第三人稱）、第一人稱（角色頭部）、自由觀賞三種視角模式，並內建中心裁切與可調銳化著色器。
+  - **Num0 面板與網頁面板整合**：於「自由相機」分頁新增「VR 串流（OpenXR）」區塊（含 F8 啟動／關閉、F7 視角置中、立體渲染模式、視角模式、隱藏遊戲 UI、跟隨俯仰角、世界縮放、瞳距倍率、銳化強度）與繁中／英／日三語翻譯；隨附官方 Apache-2.0 `openxr_loader.dll` 與 `OPENXR-LICENSE.txt`。
+- 通過 EAI `3.13.0` Release 編譯、16 項 CTest 原生測試（含新增 `vr_math` 座標轉換／瞳距／置中／FOV 測試）、10 項部署檔案 SHA-256 核對及 `EAI.OfflineHost.exe` 載入確認；建置暫存目錄已移至 `artifacts/trash/eai-build-3.13.0`。VR 頭顯實機串流與畫面表現尚待實機驗證。
+- 3.12.5 回退檔位於 `artifacts/rollback/3.12.5`（328 檔，排除 `mod/`、快取、個人工作台設定與日誌）。
+
 ## 3.12.5（2026-12-07）
 
 - 變更個人資料保存位置：自本版起，玩家個人的配對動畫、設定、匯入動畫庫（`Animations/`）、`overlay-settings.json`、`launcher.json`、`ui-language.txt`、`Exports/`、`FbxImports/`、`SkeletonReferences/` 與 `Standalone/` 改存於 `%LOCALAPPDATA%\AnimationImporter\Endfield`（原為 `%LOCALAPPDATA%\BetterEndfield\Interaction`），由共用模組 `src/app_data_paths.h` 統一管理。

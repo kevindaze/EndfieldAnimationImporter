@@ -105,8 +105,31 @@ public:
  HANDLE Get()const{return handle_;}
 };
 
-Json RunStandalone(HWND owner,const fs::path& game,const fs::path& official,bool elevated=false){
- const auto root=PackageRoot(),index=PrepareStandalone(game,root,LocalData());
+void WriteVrLaunchFlag(const fs::path& local,bool vrMode){
+ const auto dir=EaiPaths::AppDataDir(local);
+ fs::create_directories(dir);
+ const auto target=dir/L"vr-launch.json";
+ auto pending=target;
+ pending+=L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";
+ {
+  std::ofstream out(pending,std::ios::binary|std::ios::trunc);
+  out<<Json{{"vr_mode",vrMode}}.dump(2);
+  out.close();
+  if(!out)throw std::runtime_error("無法寫入 VR 啟動模式設定。");
+ }
+ if(!MoveFileExW(pending.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+  fs::remove(pending);
+  throw std::runtime_error("無法寫入 VR 啟動模式設定。");
+ }
+ SetEnvironmentVariableW(L"EAI_VR_MODE",vrMode?L"1":L"0");
+}
+
+Json RunStandalone(HWND owner,const fs::path& game,const fs::path& official,bool elevated=false,bool vrMode=false){
+ const auto local=LocalData();
+ const auto root=PackageRoot(),index=PrepareStandalone(game,root,local);
+ if(vrMode&&!fs::is_regular_file(root/L"native/windows-x64/openxr_loader.dll"))
+  throw std::runtime_error("缺少 VR 元件 native/windows-x64/openxr_loader.dll，請重新完整解壓。");
+ WriteVrLaunchFlag(local,vrMode);
  const auto pipeName=L"EML.Launch."+Path(RandomHex(16)).wstring();
  const auto pipePath=L"\\\\.\\pipe\\"+pipeName;
  LaunchHandle pipe(CreateNamedPipeW(pipePath.c_str(),PIPE_ACCESS_INBOUND|FILE_FLAG_OVERLAPPED|FILE_FLAG_FIRST_PIPE_INSTANCE,
@@ -165,7 +188,7 @@ Json RunStandalone(HWND owner,const fs::path& game,const fs::path& official,bool
  std::string report(size,'\0');read(report.data(),size);
  auto result=Json::parse(report);
  if(result.at("protocol")=="eml.launch.v1"&&result.at("win32_error")==ERROR_ELEVATION_REQUIRED&&!elevated)
-  return RunStandalone(owner,game,official,true);
+  return RunStandalone(owner,game,official,true,vrMode);
  if(result.at("protocol")!="eml.launch.v1"||result.at("exit_code")!=0)
   throw std::runtime_error(result.value("error","遊戲啟動失敗。"));
  return result;

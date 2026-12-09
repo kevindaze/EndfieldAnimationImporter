@@ -11,12 +11,13 @@ struct CameraInputHook {void* next=nullptr;void* target=nullptr;int kind=0;uint6
 std::array<CameraInputHook,64> cameraInputHooks{};size_t cameraInputHookCount=0;bool cameraInputReady=false;
 using CameraPush=void(__fastcall*)(void*,void*,void*);
 CameraPush cameraPushNext=nullptr;uint64_t cameraPushHook=0;bool cameraPushReady=false;
-bool ObserveGameCamera();void ApplyFreeCameraView();
+bool ObserveGameCamera();void ApplyFreeCameraView();void ApplyVrCameraView(bool allowDualEyeRender=false);
 void __fastcall CameraPushDetour(void* self,void* state,void* method){
  if(cameraPushNext)cameraPushNext(self,state,method);
  if(!active)return;std::lock_guard lock(gate);
- if(!freeCamera.enabled||GetCurrentThreadId()!=unityThread)return;
- if(Call(CameraMain)==freeCamera.camera&&Living(freeCamera.transform)&&ObserveGameCamera())ApplyFreeCameraView();
+ if(GetCurrentThreadId()!=unityThread)return;
+ if(freeCamera.enabled&&Call(CameraMain)==freeCamera.camera&&Living(freeCamera.transform)&&ObserveGameCamera())ApplyFreeCameraView();
+ ApplyVrCameraView();
 }
 bool InstallCameraOutput(){
  if(cameraPushReady)return true;if(!host||!host->hooks||!runtime)return false;

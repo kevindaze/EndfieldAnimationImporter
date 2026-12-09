@@ -105,6 +105,27 @@ Connect to the game, then click **Enable Free Camera** in the **Free Camera** ta
 
 Click **Reset Camera Position** to return near the controlled character. Enable **Hide Game UI When Camera Starts** to hide the interface while using Free Camera.
 
+## VR Mode and Controls
+
+Supports all OpenXR-compatible headsets (Meta Quest 3 / 3S / 2 / Pro, PICO 4 / Ultra, Valve Index, etc.). When VR Launch Mode is unchecked, normal desktop gameplay stays completely isolated.
+
+1. Connect your headset via Virtual Desktop (VDXR), Meta Quest Link, PICO Connect, or SteamVR, and set it as the active system OpenXR runtime.
+2. Enable **VR Launch Mode** in `EAI.Launcher.exe`, then click **Launch Game**.
+3. Enter a playable scene and wait for loading to finish, then press **F8** (or click **Start VR Stream** in the panel) to enter True Same-Frame Dual-Eye Stereo VR.
+
+| Action | Controller / Key |
+| --- | --- |
+| Move along gaze direction (including vertical) | **Left Thumbstick** |
+| Turn view (default 30° snap turn) | **Right Thumbstick** |
+| Grab and reposition the 3D world | Hold **Right Grip** and drag |
+| Recenter view and reset offset | **Left Thumbstick Click** or **F7** |
+| Toggle game UI visibility | **Left Grip** |
+| Toggle floating VR EAI panel | **Right A Button** |
+| Point and click floating panel | **Left / Right Trigger** |
+| Start / stop VR streaming | **F8** |
+
+You can fine-tune **World Scale**, **IPD Scale**, **VR Render Scale**, **RCAS Sharpen**, and **VR View Mode** (Free View / First Person / Follow Camera) in the VR panel.
+
 ## Breast physics and spawning characters
 
 - **Breast Physics** — Open **Breast Physics**, enable **Enable Partner Breast Physics**, and choose **Auto-Apply to Partner**, **Auto-Apply to Controlled Character**, or select an operator manually. During a side-lying animation, the breasts shift toward the ground as the torso tilts. Pause to inspect the pose. They return to their resting position when the character straightens. If the tab reports a missing preset or skeleton, switch to a supported character. Use only one breast physics mod per character.
@@ -122,6 +143,7 @@ Click **Reset Camera Position** to return near the controlled character. Enable 
 | An appearance requires a newer EFMI version | Update EAI or use a compatible version of the appearance. |
 | An appearance or adjustment does not apply | Check the `mod` subfolder, character, and dependencies. Rescan and save. Press **F10** if a reload is needed. |
 | Expression progress bar does not advance | Confirm **Interaction Climax Auto-Link** is checked and the animation is playing; when mouth or pelvic contact is active, adjust attachment offsets so contact enters range. |
+| VR headset does not connect or shows no image | Verify **VR Launch Mode** is checked in the launcher, the headset is connected with your streaming app set as the active OpenXR runtime, and press **F8** after the scene finishes loading. |
 
 When reporting an issue, use **Open Logs** in the launcher to collect `launch.log` and `host.log`, and include your EAI version, characters, and steps to reproduce. To back up settings and animations, click **Open Data Folder** in the launcher and copy the entire `Endfield` folder (located at `%LOCALAPPDATA%\AnimationImporter\Endfield`).
 

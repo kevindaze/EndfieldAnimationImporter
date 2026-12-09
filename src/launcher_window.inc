@@ -1,10 +1,10 @@
-constexpr int OpenData=102,OpenLog=103,OpenMods=104,OpenGuide=105,Language=106;
+constexpr int OpenData=102,OpenLog=103,OpenMods=104,OpenGuide=105,Language=106,VrModeToggle=107;
 constexpr COLORREF Background=RGB(15,21,29),Sidebar=RGB(22,30,40),Panel=RGB(19,27,37);
-constexpr COLORREF Foreground=RGB(234,240,246),Muted=RGB(158,178,196),Accent=RGB(249,174,108);
+constexpr COLORREF Foreground=RGB(234,240,246),Muted=RGB(158,178,196),Accent=RGB(249,174,108),VrAccent=RGB(46,138,148);
 
 struct LauncherWindow {
  Launcher& model;
- HWND path=nullptr,launchButton=nullptr,browseButton=nullptr,log=nullptr,language=nullptr;
+ HWND path=nullptr,launchButton=nullptr,vrModeButton=nullptr,browseButton=nullptr,log=nullptr,language=nullptr;
  HBRUSH background=CreateSolidBrush(Background),panel=CreateSolidBrush(Panel);
  HFONT regular=nullptr,heading=nullptr,brand=nullptr;
  int dpi=96;
@@ -27,7 +27,8 @@ struct LauncherWindow {
  }
  void Localize(HWND window){
   SetWindowTextW(browseButton,Tr(L"選擇遊戲…",L"Browse…",L"ゲームを選択…"));
-  SetWindowTextW(launchButton,Tr(L"啟動遊戲",L"Launch Game",L"ゲームを起動"));
+  SetWindowTextW(launchButton,model.vrMode?Tr(L"以 VR 模式啟動",L"Launch in VR",L"VR モードで起動"):Tr(L"啟動遊戲",L"Launch Game",L"ゲームを起動"));
+  SetWindowTextW(vrModeButton,model.vrMode?Tr(L"☑ VR 模式（OpenXR）",L"☑ VR Mode (OpenXR)",L"☑ VR モード (OpenXR)"):Tr(L"☐ VR 模式（OpenXR）",L"☐ VR Mode (OpenXR)",L"☐ VR モード (OpenXR)"));
   SetWindowTextW(GetDlgItem(window,OpenData),Tr(L"開啟資料目錄",L"Open Data Folder",L"データフォルダーを開く"));
   SetWindowTextW(GetDlgItem(window,OpenLog),Tr(L"開啟日誌目錄",L"Open Logs",L"ログフォルダーを開く"));
   SetWindowTextW(GetDlgItem(window,OpenMods),Tr(L"開啟 mod 資料夾",L"Open mod Folder",L"mod フォルダーを開く"));
@@ -49,7 +50,7 @@ struct LauncherWindow {
    L"To keep EAI appearance adjustments, select Save Settings in External Models.",
    L"1. 「mod フォルダーを開く」を押します。\n2. 各外見 Mod を mod 内の個別のフォルダーに展開し、元のファイル構成を保ちます。\n3. EAI からゲームを起動し、テンキーの 0 でパネルを開きます。\n\nF10 で EFMI を再読み込みし、F11 で外見 Mod の表示を切り替えます。\n調整値を保存するには「外見モデル調整」で「設定を保存」を押します。"),
    Tr(L"外型安裝指南",L"Appearance Mod Guide",L"外見 Mod 導入ガイド"),MB_OK|MB_ICONINFORMATION);
-  if(!model.guideSeen){SaveLauncherSettings(model.settings,model.game,true);model.guideSeen=true;}
+  if(!model.guideSeen){SaveLauncherSettings(model.settings,model.game,true,model.vrMode);model.guideSeen=true;}
  }
  int Scale(int value)const{return MulDiv(value,dpi,96);}
  void Fonts(HWND window){
@@ -58,7 +59,7 @@ struct LauncherWindow {
   regular=CreateFontW(-Scale(14),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Microsoft JhengHei UI");
   heading=CreateFontW(-Scale(28),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Microsoft JhengHei UI");
   brand=CreateFontW(-Scale(46),0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-  for(auto control:{path,launchButton,browseButton,log,language})if(control)SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(regular),TRUE);
+  for(auto control:{path,launchButton,vrModeButton,browseButton,log,language})if(control)SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(regular),TRUE);
  }
  HWND Button(HWND parent,const wchar_t* label,int id){
   return CreateWindowW(L"BUTTON",label,WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,0,0,0,0,parent,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),nullptr,nullptr);
@@ -68,7 +69,8 @@ struct LauncherWindow {
   const int x=Scale(252),right=r.right-Scale(28),width=right-x;
   MoveWindow(path,x,Scale(148),width-Scale(116),Scale(38),TRUE);
   MoveWindow(browseButton,right-Scale(104),Scale(148),Scale(104),Scale(38),TRUE);
-  MoveWindow(launchButton,x,Scale(210),Scale(142),Scale(42),TRUE);
+  MoveWindow(launchButton,x,Scale(210),Scale(158),Scale(42),TRUE);
+  MoveWindow(vrModeButton,x+Scale(172),Scale(210),Scale(200),Scale(42),TRUE);
   MoveWindow(GetDlgItem(window,OpenData),Scale(20),Scale(238),Scale(180),Scale(38),TRUE);
   MoveWindow(GetDlgItem(window,OpenLog),Scale(20),Scale(286),Scale(180),Scale(38),TRUE);
   MoveWindow(GetDlgItem(window,OpenMods),Scale(20),Scale(334),Scale(180),Scale(38),TRUE);
@@ -100,7 +102,13 @@ struct LauncherWindow {
   Text(dc,L"EndfieldAnimationImporter  ·  " EAI_VERSION_W,252,79,width-300,24,regular,Muted);
   Text(dc,Tr(L"遊戲路徑",L"Game Path",L"ゲームのパス"),252,120,300,24,regular,Foreground);
   Text(dc,StatusText(),width-190,40,160,40,regular,model.launch.valid()?Accent:Muted,DT_RIGHT|DT_WORDBREAK);
-  Text(dc,Tr(L"進入遊戲後按 Num0 開啟 EAI 面板，再連接遊戲入口。",L"In the game, press Num0 to open the EAI panel, then connect to the game.",L"ゲーム内でテンキーの 0 を押し、EAI パネルからゲームに接続してください。"),252,280,width-290,56,regular,Muted);
+  Text(dc,model.vrMode
+   ?Tr(L"VR 模式已啟用：請先開啟 SteamVR / VDXR。進入遊戲後按 F8 啟動／關閉 VR 串流，F7 視角置中，Num0 開啟 EAI 面板。",
+       L"VR Mode enabled: start SteamVR / VDXR first. In-game press F8 to toggle VR, F7 to recenter, Num0 for EAI panel.",
+       L"VR モード有効：先に SteamVR / VDXR を起動してください。ゲーム内で F8 で VR 切替、F7 で中央リセット、Num0 でパネル表示。")
+   :Tr(L"進入遊戲後按 Num0 開啟 EAI 面板，再連接遊戲入口。",
+       L"In the game, press Num0 to open the EAI panel, then connect to the game.",
+       L"ゲーム内でテンキーの 0 を押し、EAI パネルからゲームに接続してください。"),252,276,width-290,56,regular,model.vrMode?Accent:Muted);
   Text(dc,std::wstring(Tr(L"外型 Mod  ·  ",L"Appearance Mods  ·  ",L"外見 Mod  ·  "))+std::to_wstring(modCount)+Tr(L" 個 INI 檔案",L" INI files",L" 件の INI ファイル"),252,340,width-290,32,regular,Muted);
   const int logTop=std::max(390,height-225);
   RECT logRect{Scale(252),Scale(logTop),rect.right-Scale(28),rect.bottom-Scale(28)};
@@ -140,19 +148,31 @@ struct LauncherWindow {
   }
   if(model.launch.valid())return;
   if(id==OpenGuide){ShowGuide(window);return;}
+  if(id==VrModeToggle){
+   model.vrMode=!model.vrMode;
+   if(IsGame(model.game))SaveLauncherSettings(model.settings,model.game,model.guideSeen,model.vrMode);
+   Localize(window);
+   messages=model.vrMode
+    ?Tr(L"已切換為 VR 模式啟動（OpenXR）。",L"Switched to VR Mode launch (OpenXR).",L"VR モード起動（OpenXR）に切り替えました。")
+    :Tr(L"已切換為一般模式啟動。",L"Switched to standard launch mode.",L"通常モード起動に切り替えました。");
+   RefreshLog();InvalidateRect(window,nullptr,FALSE);return;
+  }
   if(id==Browse){
    auto selected=BrowseGame(window,model.game,model.locale);
    if(!selected.empty()){
     if(!IsGame(selected))throw std::runtime_error(model.locale==Locale::Japanese?"ゲームフォルダー内の Endfield.exe を選択してください。":model.locale==Locale::English?"Select Endfield.exe from the game folder.":"請選擇遊戲目錄中的 Endfield.exe。");
-    SaveLauncherSettings(model.settings,selected,model.guideSeen);model.game=selected;SetWindowTextW(path,selected.c_str());
+    SaveLauncherSettings(model.settings,selected,model.guideSeen,model.vrMode);model.game=selected;SetWindowTextW(path,selected.c_str());
     messages=Tr(L"已儲存遊戲路徑。",L"Game path saved.",L"ゲームのパスを保存しました。");status=Status::Ready;
    }
   }else if(id==Launch){
    if(!IsGame(model.game))throw std::runtime_error(model.locale==Locale::Japanese?"有効な Endfield.exe を選択してください。":model.locale==Locale::English?"Select a valid Endfield.exe first.":"請先選擇有效的 Endfield.exe。");
    const auto selected=model.game,parent=model.game==model.emlGame?model.official:fs::path{};
-   model.launch=std::async(std::launch::async,[window,selected,parent]{return RunStandalone(window,selected,parent);});
-   EnableWindow(launchButton,FALSE);EnableWindow(browseButton,FALSE);
-   status=Status::Launching;messages=Tr(L"正在啟動遊戲與 EAI 宿主…",L"Starting the game and EAI host…",L"ゲームと EAI ホストを起動中…");
+   const bool vrMode=model.vrMode;
+   model.launch=std::async(std::launch::async,[window,selected,parent,vrMode]{return RunStandalone(window,selected,parent,false,vrMode);});
+   EnableWindow(launchButton,FALSE);EnableWindow(vrModeButton,FALSE);EnableWindow(browseButton,FALSE);
+   status=Status::Launching;messages=vrMode
+    ?Tr(L"正在以 VR 模式啟動遊戲與 EAI 宿主…",L"Starting the game and EAI host in VR Mode…",L"VR モードでゲームと EAI ホストを起動中…")
+    :Tr(L"正在啟動遊戲與 EAI 宿主…",L"Starting the game and EAI host…",L"ゲームと EAI ホストを起動中…");
   }else if(id==OpenMods){
    const auto folder=AppearanceMods::Prepare(PackageRoot());
    if(reinterpret_cast<INT_PTR>(ShellExecuteW(window,L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
@@ -183,7 +203,7 @@ struct LauncherWindow {
     auto result=model.launch.get();status=Status::Loaded;
     messages=std::wstring(Tr(L"遊戲已啟動，EAI 宿主已載入。PID ",L"Game started and EAI host loaded. PID ",L"ゲームが起動し、EAI ホストを読み込みました。PID "))+std::to_wstring(result.at("process_id").get<unsigned>());
    }catch(const std::exception& error){status=Status::LaunchFailed;messages=Wide(error.what());}
-   EnableWindow(launchButton,TRUE);EnableWindow(browseButton,TRUE);InvalidateRect(window,nullptr,FALSE);
+   EnableWindow(launchButton,TRUE);EnableWindow(vrModeButton,TRUE);EnableWindow(browseButton,TRUE);InvalidateRect(window,nullptr,FALSE);
   }
   RefreshLog();
  }
@@ -202,6 +222,7 @@ LRESULT CALLBACK LauncherProc(HWND window,UINT message,WPARAM wparam,LPARAM lpar
     state->path=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",state->model.game.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_READONLY|ES_AUTOHSCROLL,0,0,0,0,window,nullptr,nullptr,nullptr);
     state->browseButton=state->Button(window,L"選擇遊戲…",Browse);
     state->launchButton=state->Button(window,L"啟動遊戲",Launch);
+    state->vrModeButton=state->Button(window,L"☐ VR 模式（OpenXR）",VrModeToggle);
     state->Button(window,L"開啟資料目錄",OpenData);state->Button(window,L"開啟日誌目錄",OpenLog);
     state->Button(window,L"開啟 mod 資料夾",OpenMods);
     state->Button(window,L"外型安裝指南",OpenGuide);
@@ -230,9 +251,9 @@ LRESULT CALLBACK LauncherProc(HWND window,UINT message,WPARAM wparam,LPARAM lpar
    }
    case WM_DRAWITEM:{
     const auto item=reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
-    bool primary=item->CtlID==Launch,disabled=(item->itemState&ODS_DISABLED)!=0;
-    COLORREF color=disabled?RGB(40,46,54):primary?Accent:RGB(43,55,70);
-    if((item->itemState&ODS_SELECTED)&&!disabled)color=primary?RGB(227,145,77):RGB(60,75,91);
+    bool primary=item->CtlID==Launch,vrActive=(item->CtlID==VrModeToggle&&state->model.vrMode),disabled=(item->itemState&ODS_DISABLED)!=0;
+    COLORREF color=disabled?RGB(40,46,54):primary?Accent:vrActive?VrAccent:RGB(43,55,70);
+    if((item->itemState&ODS_SELECTED)&&!disabled)color=primary?RGB(227,145,77):vrActive?RGB(36,112,120):RGB(60,75,91);
     auto brush=CreateSolidBrush(color);FillRect(item->hDC,&item->rcItem,brush);DeleteObject(brush);
     wchar_t text[128]{};GetWindowTextW(item->hwndItem,text,128);
     SelectObject(item->hDC,state->regular);SetBkMode(item->hDC,TRANSPARENT);

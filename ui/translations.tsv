@@ -812,3 +812,56 @@ EFMI 重載按鍵：	EFMI Reload Key: 	EFMI 再読み込みキー：
 無法保存配對清單	Could not save the paired animation list	ペア一覧を保存できません
 主控角色與配對動畫不符	The controlled character does not match this pair	操作キャラがペア設定と一致しません
 角色生成接口或所選角色不可用	Selected character or spawning is unavailable	選択したキャラを生成できません
+
+VR 串流（OpenXR）	VR Streaming (OpenXR)	VR ストリーミング (OpenXR)
+啟動 VR 串流 (F8)	Start VR Streaming (F8)	VR ストリーミング開始 (F8)
+關閉 VR 串流 (F8)	Stop VR Streaming (F8)	VR ストリーミング停止 (F8)
+視角置中 (F7)	Recenter View (F7)	視点リセット (F7)
+立體渲染模式：	Stereo Render Mode: 	立体レンダリング方式：
+同步成對立體（防抖動推薦）	Synchronized Paired Stereo (Recommended)	同期ペア立体（ブレ防止・推奨）
+快速交替眼（高幀率）	Fast Alternate Eye (High FPS)	高速交互アイ（高FPS）
+單眼 6DoF 頭追（零閃爍）	Mono 6DoF Tracking (Zero Flicker)	単眼 6DoF トラッキング（チラつきなし）
+VR 視角模式：	VR Camera Mode: 	VR 視点モード：
+跟隨相機（第三人稱）	Follow Camera (Third-Person)	カメラ追従（三人称）
+第一人稱（角色頭部）	First-Person (Character Head)	一人称（キャラ頭部）
+自由觀賞（固定錨點）	Free Inspect (Fixed Anchor)	フリー観賞（固定アンカー）
+VR 介面模式：	VR UI Mode: 	VR UI モード：
+原畫面直通	Passthrough Original UI	元のUIをそのまま表示
+隱藏遊戲 UI（純淨觀賞）	Hide Game UI (Clean View)	ゲームUIを非表示（クリーン表示）
+☑ 跟隨相機俯仰角	☑ Follow Camera Pitch	☑ カメラのピッチ角に追従
+☐ 跟隨相機俯仰角	☐ Follow Camera Pitch	☐ カメラのピッチ角に追従
+跟隨相機俯仰角	Follow Camera Pitch	カメラのピッチ角に追従
+世界縮放	World Scale	ワールドスケール
+瞳距倍率 (IPD)	IPD Scale	瞳孔間距離倍率 (IPD)
+銳化強度	Sharpen Strength	シャープ強度
+VR 未啟用	VR Disabled	VR 無効
+VR 模式就緒（按 F8 啟動串流）	VR Mode Ready (Press F8 to Start)	VR モード準備完了（F8 で開始）
+未以 VR 模式啟動（請於啟動器勾選 VR 模式）	Not launched in VR Mode (Enable VR Mode in Launcher)	VR モードで起動されていません（ランチャーで有効にしてください）
+請先在 EAI 啟動器勾選「VR 模式（OpenXR）」再啟動遊戲。	Enable "VR Mode (OpenXR)" in EAI Launcher before starting the game.	EAI ランチャーで「VR モード (OpenXR)」を有効にしてからゲームを起動してください。
+快捷鍵：F8 啟動／關閉 VR，F7 視角置中。	Shortcuts: F8 toggle VR, F7 recenter view.	ショートカット：F8 で VR 切替、F7 で視点リセット。
+需先在 EAI 啟動器勾選「VR 模式（OpenXR）」啟動遊戲；快捷鍵 F8 切換 VR、F7 視角置中。	Enable "VR Mode (OpenXR)" in EAI Launcher first; press F8 to toggle VR, F7 to recenter.	先に EAI ランチャーで「VR モード (OpenXR)」を有効にしてください。F8 で VR 切替、F7 で視点リセット。
+正在連線 OpenXR 頭顯…	Connecting to OpenXR headset…	OpenXR ヘッドセットに接続中…
+OpenXR 已連線，等待頭顯就緒…	OpenXR connected, waiting for headset…	OpenXR 接続済み、ヘッドセット待機中…
+VR 串流已關閉	VR Streaming Stopped	VR ストリーミング停止
+正在關閉 VR 串流…	Stopping VR Streaming…	VR ストリーミング停止中…
+自由觀賞（自由相機預設）	Free Inspect (Free Camera Default)	フリー観賞（フリーカメラ既定）
+VR 方形解析度：	VR Square Resolution: 	VR 正方形解像度：
+維持原視窗	Keep Original Window	元のウィンドウを維持
+1440×1440 方形高畫質	1440×1440 Square High	1440×1440 正方形高画質
+1800×1800 方形高清晰	1800×1800 Square Ultra	1800×1800 正方形高精細
+2160×2160 方形極致	2160×2160 Square 4K	2160×2160 正方形 4K
+☑ 右搖桿 30° 段落轉向	☑ Right Stick 30° Snap Turn	☑ 右スティック 30° スナップ回転
+☐ 右搖桿平滑轉向	☐ Right Stick Smooth Turn	☐ 右スティック スムーズ回転
+右搖桿 30° 段落轉向	Right Stick 30° Snap Turn	右スティック 30° スナップ回転
+☑ 右握鍵抓世界微調	☑ Right Grip World Drag	☑ 右グリップ ワールド移動
+☐ 右握鍵抓世界微調	☐ Right Grip World Drag	☐ 右グリップ ワールド移動
+右握鍵抓世界微調	Right Grip World Drag	右グリップ ワールド移動
+移動速度	Move Speed	移動速度
+RCAS 銳化強度	RCAS Sharpen	RCAS シャープ強度
+手把：左搖桿依視線移動｜右搖桿轉向｜右握鍵抓世界｜左搖桿下壓置中｜左握鍵切換 UI。	Controllers: Left Stick move | Right Stick turn | Right Grip world drag | Left Click recenter | Left Grip toggle UI.	コントローラー：左スティック移動｜右スティック回転｜右グリップ移動｜左押込リセット｜左グリップUI切替。
+VR 渲染倍率	VR Render Scale	VR レンダリング倍率
+手把：右手A鍵開關浮空面板｜左右板機點擊｜左搖桿移動｜右搖桿轉向｜右握鍵抓世界｜左搖桿下壓置中。	Controllers: Right A floating panel | L/R Trigger click | Left Stick move | Right Stick turn | Right Grip world drag | Left Click recenter.	コントローラー：右Aで浮遊パネル｜左右トリガーでクリック｜左スティック移動｜右スティック回転｜右グリップ移動｜左押込リセット。
+真同幀雙眼立體（推薦預設）	True Dual-Eye Stereo (Default)	真・同フレーム両眼立体（推奨既定）
+同步成對立體（交替眼）	Paired Alternate Eye	同期ペア交互アイ
+☑ 雙眼上下翻轉 (D3D11 RT)	☑ Dual-Eye Flip Y (D3D11 RT)	☑ 両眼上下反転 (D3D11 RT)
+☐ 雙眼上下翻轉 (D3D11 RT)	☐ Dual-Eye Flip Y (D3D11 RT)	☐ 両眼上下反転 (D3D11 RT)

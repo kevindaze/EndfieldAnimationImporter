@@ -1,3 +1,10 @@
+struct VrHandTouchState {
+ bool active=false;
+ bool valid[2]{};
+ PoseMath::Vector3 pos[2]{};
+ PoseMath::Vector3 vel[2]{};
+} vrHandTouch;
+
 struct BreastShift {
  PoseMath::Vector3 base{},written{},delta{};
  bool active=false;
@@ -7,16 +14,19 @@ struct BreastShift {
    WriteValue(SetLocalPosition,bone,base);
   active=false;
  }
- bool Apply(void* bone,float drop){
-  if(drop<=.00001f)return true;
+ bool ApplyVec(void* bone,PoseMath::Vector3 worldDelta){
+  if(BreastPhysics::Length(worldDelta)<=.00001f)return true;
   PoseMath::Vector3 world{};
   if(!Value(LocalPosition,bone,base)||!Value(Position,bone,world))return false;
-  world.y-=drop;
+  world={world.x+worldDelta.x,world.y+worldDelta.y,world.z+worldDelta.z};
   if(!WriteValue(SetPosition,bone,world))return false;
   if(!Value(LocalPosition,bone,written)){WriteValue(SetLocalPosition,bone,base);return false;}
   delta=Handshake::Sub(written,base);
   active=true;
   return true;
+ }
+ bool Apply(void* bone,float drop){
+  return ApplyVec(bone,{0.f,-drop,0.f});
  }
  bool Replay(void* bone){
   if(!active)return true;
@@ -32,7 +42,7 @@ struct BreastRuntime {
  std::unique_ptr<Pins> pins;void* root=nullptr;void* chest=nullptr;void* right=nullptr;void* left=nullptr;void* entity=nullptr;void* model=nullptr;void* head=nullptr;void* shoulderL=nullptr;void* shoulderR=nullptr;PoseMath::Vector3 lever{0,-.04f,.1f};PoseMath::Quaternion chestReference{};bool chestReferenceReady=false,leverReady=false;
  uint64_t lease=0;bool owned=false,wrote=false;PoseMath::Quaternion baseR{},baseL{},writtenR{},writtenL{};
  BreastShift shiftR,shiftL;float actualDropCm=0;
- BreastPhysics::DirectionalResponse spring;float time=0;unsigned loops=0;bool wasPose=false;ULONGLONG scanned=0;
+ BreastPhysics::DirectionalResponse spring;BreastPhysics::TouchSpring touchR,touchL;float time=0;unsigned loops=0;bool wasPose=false;ULONGLONG scanned=0;
  bool cached=false;ULONGLONG cachedAt=0,loggedAt=0;unsigned long long replays=0;float outputDegrees=0;
 } breast;
 const Presets::Json& BreastDefaults(){static auto value=Presets::Json::parse(breastDefaultData);return value;}
@@ -46,7 +56,7 @@ const Presets::Json& BreastProfileFor(const std::string& target){
 }
 void RemoveBreastLayerFor(BreastRuntime& b){b.shiftR.Restore(b.right);b.shiftL.Restore(b.left);if(!b.wrote)return;PoseMath::Quaternion q{};if(Living(b.right)&&Rotation(b.right,q)&&PoseMath::SameRotation(q,b.writtenR))WriteRotation(b.right,b.baseR);if(Living(b.left)&&Rotation(b.left,q)&&PoseMath::SameRotation(q,b.writtenL))WriteRotation(b.left,b.baseL);b.wrote=false;}
 void RemoveBreastLayer(){RemoveBreastLayerFor(breast);}
-void ClearBreast(){const bool hadRoot=breast.root!=nullptr;RemoveBreastLayer();breast.cached=false;breast.chestReferenceReady=breast.leverReady=false;breast.outputDegrees=0;breast.actualDropCm=0;if(breast.owned&&breast.root&&leases)leases->release(breast.root,id,breast.lease);breast.pins.reset();breast.root=breast.chest=breast.right=breast.left=breast.entity=breast.model=breast.head=breast.shoulderL=breast.shoulderR=nullptr;breast.owned=false;breast.lease=0;breast.spring.Reset();breast.identity.clear();breast.wasPose=false;if(hadRoot)breast.scanned=0;}
+void ClearBreast(){const bool hadRoot=breast.root!=nullptr;RemoveBreastLayer();breast.cached=false;breast.chestReferenceReady=breast.leverReady=false;breast.outputDegrees=0;breast.actualDropCm=0;if(breast.owned&&breast.root&&leases)leases->release(breast.root,id,breast.lease);breast.pins.reset();breast.root=breast.chest=breast.right=breast.left=breast.entity=breast.model=breast.head=breast.shoulderL=breast.shoulderR=nullptr;breast.owned=false;breast.lease=0;breast.spring.Reset();breast.touchR.Reset();breast.touchL.Reset();breast.identity.clear();breast.wasPose=false;if(hadRoot)breast.scanned=0;}
 void* BreastFind(void* node,const std::string& name,Pins& pins,int& budget,int depth=0){if(name.empty()||!node||depth>48||--budget<0)return nullptr;if(ObjectName(node)==name)return node;int count=0;if(!Value(ChildCount,node,count)||count<0||count>2048)return nullptr;for(int i=0;i<count&&budget>0;++i){void* args[]{&i};auto child=pins.Keep(Call(Child,node,args));if(auto found=BreastFind(child,name,pins,budget,depth+1))return found;}return nullptr;}
 bool BindBreast(const std::string& target,bool checkMain=false,bool* outFoundInScene=nullptr){
  if(outFoundInScene)*outFoundInScene=false;
@@ -121,7 +131,8 @@ std::string BreastTarget(bool* outCheckMain=nullptr){
 std::string BreastDiagnostics(){return "動畫回呼："+std::to_string(breastHooks.calls[0])+" / "+std::to_string(breastHooks.calls[1])+" / "+std::to_string(breastHooks.calls[2])+" · 配角回呼："+std::to_string(breastHooks.matched)+" · 重播："+std::to_string(breast.replays)+" · 角度："+std::to_string(breast.outputDegrees)+" · ΔY (cm): "+std::to_string(-breast.actualDropCm);}
 Presets::Json BreastJson(){auto characters=Presets::Json::array();for(auto& [key,p]:BreastDefaults().items())if(p.value("enabled",true))characters.push_back({{"id",key},{"name",p.value("name",key)}});return {{"enabled",breast.enabled},{"automatic",breast.automatic},{"automatic_main",breast.automaticMain},{"manual",breast.manual},{"status",breast.status},{"diagnostic",BreastDiagnostics()},{"output_degrees",breast.outputDegrees},{"hooks_ready",breastHooks.ready},{"replays",breast.replays},{"characters",characters}};}
 void PumpBreast(float dt){
- if(!breast.enabled){ClearBreast();breast.status="胸部物理未啟用";return;}
+ const bool vrTouchActive=vrHandTouch.active&&(vrHandTouch.valid[0]||vrHandTouch.valid[1]);
+ if(!breast.enabled&&!vrTouchActive){ClearBreast();breast.status="胸部物理未啟用";return;}
  if(!breastHooks.ready){ClearBreast();breast.status=breastHooks.error.empty()?"胸部物理動畫入口尚未就緒":breastHooks.error;return;}
  bool checkMain=false;
  auto target=groupPartnerModel?(Living(groupPartnerModel)?Presets::Identity(ObjectName(groupPartnerModel)):std::string{}):BreastTarget(&checkMain);
@@ -180,17 +191,29 @@ void PumpBreast(float dt){
 
  if(!breast.leverReady&&Value(Position,breast.right,positionR)&&Value(Position,breast.left,positionL)){auto arm=PoseMath::Rotate(PoseMath::Inverse(frame),{(positionR.x+positionL.x)*.5f-p.x,(positionR.y+positionL.y)*.5f-p.y,(positionR.z+positionL.z)*.5f-p.z});breast.lever={0,std::clamp(arm.y,-.15f,.15f),std::clamp(arm.z,.04f,.2f)};if(std::abs(breast.lever.y)<.01f)breast.lever.y=-.04f;breast.leverReady=true;}
  const auto& profile=BreastProfileFor(activeTarget);float limit=std::max(profile.value("animation_up",0.f),profile.value("animation_down",0.f))*.01745329252f*2.f;
- auto angles=breast.spring.Step(p,frame,breast.lever,dt,profile.value("frequency",2.f),profile.value("damping",.52f),limit,context.paused,context.animated?.55f:0.f);
- breast.writtenR=BreastPhysics::BoneOutput(breast.baseR,worldR,frame,angles);breast.writtenL=BreastPhysics::BoneOutput(breast.baseL,worldL,frame,angles);float angle=BreastPhysics::Length(angles);
+ auto baseAngles=breast.enabled?breast.spring.Step(p,frame,breast.lever,dt,profile.value("frequency",2.f),profile.value("damping",.52f),limit,context.paused,context.animated?.55f:0.f):PoseMath::Vector3{};
+ PoseMath::Vector3 touchAngR{},touchAngL{},touchShiftR{},touchShiftL{};
+ if(vrTouchActive&&Value(Position,breast.right,positionR)&&Value(Position,breast.left,positionL)){
+  const float touchLimit=std::max(limit,0.55f);
+  breast.touchR.Step(positionR,frame,breast.lever,vrHandTouch.pos,vrHandTouch.vel,vrHandTouch.valid,dt,touchLimit,touchAngR,touchShiftR);
+  breast.touchL.Step(positionL,frame,breast.lever,vrHandTouch.pos,vrHandTouch.vel,vrHandTouch.valid,dt,touchLimit,touchAngL,touchShiftL);
+ } else {
+  breast.touchR.Reset();breast.touchL.Reset();
+ }
+ const PoseMath::Vector3 anglesR{baseAngles.x+touchAngR.x,baseAngles.y+touchAngR.y,baseAngles.z+touchAngR.z};
+ const PoseMath::Vector3 anglesL{baseAngles.x+touchAngL.x,baseAngles.y+touchAngL.y,baseAngles.z+touchAngL.z};
+ breast.writtenR=BreastPhysics::BoneOutput(breast.baseR,worldR,frame,anglesR);breast.writtenL=BreastPhysics::BoneOutput(breast.baseL,worldL,frame,anglesL);float angle=std::max(BreastPhysics::Length(anglesR),BreastPhysics::Length(anglesL));
  bool wroteRight=WriteRotation(breast.right,breast.writtenR);breast.wrote=wroteRight;if(!wroteRight||!WriteRotation(breast.left,breast.writtenL)){RemoveBreastLayer();ClearBreast();breast.status="胸部物理寫入失敗";return;}
- // A side-lying chest needs a translation at the pivot as well as rotation.
+ // A side-lying chest needs a translation at the pivot as well as rotation; VR hand touch also squishes/shifts locally.
  const float up=PoseMath::Rotate(frame,{0,1,0}).y;
- const float drop=.03f*std::clamp((.98f-up)/.98f,0.f,1.f);
+ const float drop=breast.enabled?(.03f*std::clamp((.98f-up)/.98f,0.f,1.f)):0.f;
+ const PoseMath::Vector3 shiftVecR{touchShiftR.x,touchShiftR.y-drop,touchShiftR.z};
+ const PoseMath::Vector3 shiftVecL{touchShiftL.x,touchShiftL.y-drop,touchShiftL.z};
  breast.actualDropCm=0;
- if(drop>.00001f){
+ if(BreastPhysics::Length(shiftVecR)>.00001f||BreastPhysics::Length(shiftVecL)>.00001f){
   PoseMath::Vector3 before{},after{};
-  if(!Value(Position,breast.right,before)||!breast.shiftR.Apply(breast.right,drop)||
-     !breast.shiftL.Apply(breast.left,drop)||!Value(Position,breast.right,after)){
+  if(!Value(Position,breast.right,before)||!breast.shiftR.ApplyVec(breast.right,shiftVecR)||
+     !breast.shiftL.ApplyVec(breast.left,shiftVecL)||!Value(Position,breast.right,after)){
    ClearBreast();breast.status="胸部位移寫入失敗";return;
   }
   breast.actualDropCm=(before.y-after.y)*100.f;

@@ -52,6 +52,30 @@ struct VrRuntimeState {
  uint64_t hgJitterHookHandle=0;
  uint64_t hgBuildProjHookHandle=0;
  BE_ResolvedFieldV1 hgCamAdditionalDataField{};
+
+ // First-Person VR Body (Ryu / Main Character): hide head, lock eye camera, dual-arm VR IK, palm touch tracking
+ std::unique_ptr<Pins> fpPins;
+ void* fpModelGo=nullptr;
+ void* fpRoot=nullptr;
+ void* fpHead=nullptr;
+ void* fpSpine2=nullptr;
+ void* fpUpperArm[2]{};
+ void* fpForearm[2]{};
+ void* fpHand[2]{};
+ void* fpFinger2[2]{};
+ void* fpFinger1[2]{};
+ void* fpFinger4[2]{};
+ bool fpHeadHidden=false;
+ PoseMath::Vector3 fpBaseHeadScale{1.f,1.f,1.f};
+ bool fpEyeValid=false;
+ PoseMath::Vector3 fpEyeWorldPos{};
+ PoseMath::Quaternion fpEyeWorldRot{};
+ PoseMath::Vector3 fpLocalFingerFwd[2]{{-1.f,0.f,0.f},{-1.f,0.f,0.f}};
+ PoseMath::Vector3 fpLocalPalmUp[2]{{0.f,1.f,0.f},{0.f,1.f,0.f}};
+ bool fpHandCalibrated[2]{};
+ bool fpPrevPalmValid[2]{};
+ PoseMath::Vector3 fpPrevPalmPos[2]{};
+ bool fpLogged=false;
 } vrState;
 
 using HgProj0Fn=EaiVr::UnityMatrix4x4(__fastcall*)(void*,void*);
@@ -483,7 +507,270 @@ bool EnsureVrDualEyeRts(void* mainCam,int targetW,int targetH){
  return true;
 }
 
+void RemoveVrFirstPersonBodyLayer(){
+ if(vrState.fpHeadHidden&&Living(vrState.fpHead)){
+  WriteValue(SetLocalScale,vrState.fpHead,vrState.fpBaseHeadScale);
+ }
+ vrState.fpHeadHidden=false;
+ vrState.fpEyeValid=false;
+ vrHandTouch.active=false;
+ vrHandTouch.valid[0]=vrHandTouch.valid[1]=false;
+}
+
+void ClearVrFirstPersonBones(){
+ RemoveVrFirstPersonBodyLayer();
+ vrState.fpPins.reset();
+ vrState.fpModelGo=vrState.fpRoot=vrState.fpHead=vrState.fpSpine2=nullptr;
+ for(int i=0;i<2;++i){
+  vrState.fpUpperArm[i]=vrState.fpForearm[i]=vrState.fpHand[i]=nullptr;
+  vrState.fpFinger2[i]=vrState.fpFinger1[i]=vrState.fpFinger4[i]=nullptr;
+  vrState.fpHandCalibrated[i]=false;
+  vrState.fpPrevPalmValid[i]=false;
+ }
+ vrState.fpLogged=false;
+}
+
+bool EnsureVrFirstPersonBones(){
+ auto entity=Call(Main);
+ auto model=entity?Call(Model,entity):nullptr;
+ auto go=model?Call(ModelGo,model):nullptr;
+ auto root=go?Call(GoTransform,go):nullptr;
+ if(!Living(go)||!Living(root)){ClearVrFirstPersonBones();return false;}
+ if(vrState.fpModelGo==go&&Living(vrState.fpHead)&&Living(vrState.fpRoot))return true;
+ ClearVrFirstPersonBones();
+ auto pins=std::make_unique<Pins>();
+ void* pGo=pins->Keep(go);
+ void* pRoot=pins->Keep(root);
+ auto find=[&](const char* name)->void*{int budget=4096;return BreastFind(pRoot,name,*pins,budget);};
+ void* head=find("Bip001_Head");
+ if(!Living(head))return false;
+ void* spine2=find("Bip001_Spine2");
+ if(!Living(spine2))spine2=find("Bip001_Spine1");
+ if(!Living(spine2))spine2=find("Bip001_Spine");
+ vrState.fpModelGo=pGo;
+ vrState.fpRoot=pRoot;
+ vrState.fpHead=head;
+ vrState.fpSpine2=spine2;
+ const char* uNames[2]{"Bip001_L_UpperArm","Bip001_R_UpperArm"};
+ const char* fNames[2]{"Bip001_L_Forearm","Bip001_R_Forearm"};
+ const char* hNames[2]{"Bip001_L_Hand","Bip001_R_Hand"};
+ const char* f2Names[2]{"Bip001_L_Finger2","Bip001_R_Finger2"};
+ const char* f1Names[2]{"Bip001_L_Finger1","Bip001_R_Finger1"};
+ const char* f4Names[2]{"Bip001_L_Finger4","Bip001_R_Finger4"};
+ for(int s=0;s<2;++s){
+  vrState.fpUpperArm[s]=find(uNames[s]);
+  vrState.fpForearm[s]=find(fNames[s]);
+  vrState.fpHand[s]=find(hNames[s]);
+  vrState.fpFinger2[s]=find(f2Names[s]);
+  vrState.fpFinger1[s]=find(f1Names[s]);
+  vrState.fpFinger4[s]=find(f4Names[s]);
+ }
+ vrState.fpPins=std::move(pins);
+ if(!vrState.fpLogged){
+  vrState.fpLogged=true;
+  Log("[VR-FP] Bound main character head & dual-arm bones for First-Person VR ("+ObjectName(pGo)+
+      ", L="+std::string(vrState.fpHand[0]?"ok":"missing")+", R="+std::string(vrState.fpHand[1]?"ok":"missing")+")");
+ }
+ return true;
+}
+
+bool IsVrWorldReady();
+
+void ApplyVrFirstPersonBody(float dt){
+ const bool fpActive=vrState.active&&
+  vrState.settings.anchorMode==static_cast<int>(EaiVr::AnchorMode::FirstPerson)&&
+  IsVrWorldReady();
+ if(!fpActive){
+  if(vrState.fpHeadHidden||vrHandTouch.active)RemoveVrFirstPersonBodyLayer();
+  return;
+ }
+ if(!EnsureVrFirstPersonBones())return;
+
+ // 1. Compute exact chest/head orientation frame BEFORE shrinking head (head position stays exact).
+ PoseMath::Vector3 headPos{},chestPos{},shL{},shR{};
+ PoseMath::Quaternion chestFrame{};
+ bool hasFrame=false;
+ if(Value(Position,vrState.fpHead,headPos)){
+  if(Living(vrState.fpSpine2)&&Living(vrState.fpUpperArm[0])&&Living(vrState.fpUpperArm[1])&&
+     Value(Position,vrState.fpSpine2,chestPos)&&
+     Value(Position,vrState.fpUpperArm[0],shL)&&
+     Value(Position,vrState.fpUpperArm[1],shR)){
+   hasFrame=BreastPhysics::ChestFrame(chestPos,headPos,shL,shR,chestFrame);
+  }
+  if(!hasFrame&&Value(WorldRotation,vrState.fpRoot,chestFrame)&&PoseMath::Normalize(chestFrame)){
+   hasFrame=true;
+  }
+  if(hasFrame){
+   // Position VR eyes at Ryu's eyes (slightly up & forward from Bip001_Head neck/head pivot).
+   const auto eyeOff=PoseMath::Rotate(chestFrame,{0.f,0.08f+vrState.settings.fpEyeUp,0.07f+vrState.settings.fpEyeForward});
+   vrState.fpEyeWorldPos={headPos.x+eyeOff.x,headPos.y+eyeOff.y,headPos.z+eyeOff.z};
+   vrState.fpEyeWorldRot=chestFrame;
+   vrState.fpEyeValid=true;
+  }
+ }
+
+ // 2. Hide main character head cleanly by scaling Bip001_Head to 0.001 (restored automatically on exit).
+ PoseMath::Vector3 curHeadScale{1.f,1.f,1.f};
+ if(Value(LocalScale,vrState.fpHead,curHeadScale)){
+  if(!vrState.fpHeadHidden&&curHeadScale.x>0.05f&&curHeadScale.y>0.05f&&curHeadScale.z>0.05f){
+   vrState.fpBaseHeadScale=curHeadScale;
+  }
+  const PoseMath::Vector3 tiny{0.001f,0.001f,0.001f};
+  if(WriteValue(SetLocalScale,vrState.fpHead,tiny)){
+   vrState.fpHeadHidden=true;
+  }
+ }
+
+ // 3. Override BOTH arms (UpperArm, Forearm, Hand) with VR controllers via 2-bone analytical IK!
+ const auto track=EaiVr::ReadTracking();
+ const auto ctrl=EaiVr::ReadControllerInput();
+ if(!track.valid||!ctrl.valid||!vrState.fpEyeValid){
+  vrHandTouch.active=false;
+  vrHandTouch.valid[0]=vrHandTouch.valid[1]=false;
+  return;
+ }
+
+ const PoseMath::Quaternion baseRot=vrState.settings.followPitch?vrState.fpEyeWorldRot:EaiVr::YawOnlyQuaternion(vrState.fpEyeWorldRot);
+ const PoseMath::Quaternion invRecenter=PoseMath::YawPitch(-vrState.recenterYawDeg,0.f);
+ const auto centerEyePose=EaiVr::ComposeCameraPose(
+  vrState.fpEyeWorldPos,vrState.fpEyeWorldRot,vrState.settings.followPitch,
+  vrState.recenterOrigin,vrState.recenterYawDeg,
+  track.head,{0.f,0.f,0.f},vrState.settings.worldScale,vrState.settings.ipdScale);
+
+ vrHandTouch.active=true;
+ const float safeDt=std::clamp(dt,0.004f,0.1f);
+
+ for(int s=0;s<2;++s){
+  vrHandTouch.valid[s]=false;
+  const bool poseOk=(s==0)?ctrl.leftHandPoseValid:ctrl.rightHandPoseValid;
+  if(!poseOk||!Living(vrState.fpUpperArm[s])||!Living(vrState.fpForearm[s])||!Living(vrState.fpHand[s])){
+   vrState.fpPrevPalmValid[s]=false;
+   continue;
+  }
+
+  // Calibrate local hand finger-forward and palm-up axes once from actual character bone geometry.
+  if(!vrState.fpHandCalibrated[s]){
+   PoseMath::Vector3 hPos{},f2Pos{},f1Pos{},f4Pos{};
+   PoseMath::Quaternion hRot{};
+   if(Value(Position,vrState.fpHand[s],hPos)&&Value(WorldRotation,vrState.fpHand[s],hRot)&&PoseMath::Normalize(hRot)){
+    const auto invH=PoseMath::Inverse(hRot);
+    if(Living(vrState.fpFinger2[s])&&Value(Position,vrState.fpFinger2[s],f2Pos)){
+     auto lf=PoseMath::Rotate(invH,Handshake::Sub(f2Pos,hPos));
+     if(Handshake::Unit(lf))vrState.fpLocalFingerFwd[s]=lf;
+    }
+    if(Living(vrState.fpFinger1[s])&&Living(vrState.fpFinger4[s])&&
+       Value(Position,vrState.fpFinger1[s],f1Pos)&&Value(Position,vrState.fpFinger4[s],f4Pos)){
+     auto sideV=PoseMath::Rotate(invH,Handshake::Sub(f1Pos,f4Pos));
+     if(Handshake::Unit(sideV)){
+      // Index minus pinky -> thumb side (up in grip pose!).
+      vrState.fpLocalPalmUp[s]=sideV;
+     }
+    }
+    vrState.fpHandCalibrated[s]=true;
+   }
+  }
+
+  // Map VR controller hand into Unity world space at 1:1 human arm scale relative to Ryu's eyes!
+  const auto& hPose=(s==0)?ctrl.leftHandUnity:ctrl.rightHandUnity;
+  const PoseMath::Vector3 relFromHead{
+   hPose.position.x-track.head.position.x,
+   hPose.position.y-track.head.position.y,
+   hPose.position.z-track.head.position.z
+  };
+  const auto relWorld=PoseMath::Rotate(baseRot,PoseMath::Rotate(invRecenter,relFromHead));
+  const PoseMath::Vector3 targetWrist{
+   centerEyePose.position.x+relWorld.x,
+   centerEyePose.position.y+relWorld.y,
+   centerEyePose.position.z+relWorld.z
+  };
+  PoseMath::Quaternion targetHandRot=PoseMath::Multiply(baseRot,PoseMath::Multiply(invRecenter,hPose.rotation));
+  if(!PoseMath::Normalize(targetHandRot))targetHandRot=baseRot;
+
+  // Solve 2-bone analytical IK (UpperArm + Forearm).
+  PoseMath::Vector3 shPos{},elPos{},wrPos{};
+  PoseMath::Quaternion uRot{};
+  if(!Value(Position,vrState.fpUpperArm[s],shPos)||
+     !Value(Position,vrState.fpForearm[s],elPos)||
+     !Value(Position,vrState.fpHand[s],wrPos)||
+     !Value(WorldRotation,vrState.fpUpperArm[s],uRot)||!PoseMath::Normalize(uRot)){
+   continue;
+  }
+  const float upperLen=std::clamp(Handshake::Length(Handshake::Sub(elPos,shPos)),0.15f,0.55f);
+  const float foreLen=std::clamp(Handshake::Length(Handshake::Sub(wrPos,elPos)),0.15f,0.55f);
+  PoseMath::Vector3 toTarget=Handshake::Sub(targetWrist,shPos);
+  const float rawDist=Handshake::Length(toTarget);
+  const float minDist=std::abs(upperLen-foreLen)+0.015f;
+  const float maxDist=upperLen+foreLen-0.010f;
+  PoseMath::Vector3 clampedWrist=targetWrist;
+  if(rawDist>1e-4f){
+   const float clampedDist=std::clamp(rawDist,minDist,maxDist);
+   clampedWrist=Handshake::Add(shPos,Handshake::Scale(toTarget,clampedDist/rawDist));
+  }
+
+  const float sideSign=(s==0)?-1.f:1.f;
+  const PoseMath::Vector3 pole=PoseMath::Rotate(chestFrame,{sideSign*0.65f,-0.80f,-0.55f});
+  PoseMath::Vector3 solvedElbow{};
+  if(Handshake::Elbow(shPos,clampedWrist,upperLen,foreLen,pole,solvedElbow)){
+   // Write UpperArm world rotation.
+   const PoseMath::Quaternion dUpper=Handshake::Aim(Handshake::Sub(elPos,shPos),Handshake::Sub(solvedElbow,shPos));
+   PoseMath::Quaternion newURot=PoseMath::Multiply(dUpper,uRot);
+   if(PoseMath::Normalize(newURot)){
+    WriteValue(SetWorldRotation,vrState.fpUpperArm[s],newURot);
+   }
+   // Re-read Forearm & Hand after UpperArm update, then write Forearm world rotation.
+   PoseMath::Vector3 elPos2{},wrPos2{};
+   PoseMath::Quaternion fRot{};
+   if(Value(Position,vrState.fpForearm[s],elPos2)&&
+      Value(Position,vrState.fpHand[s],wrPos2)&&
+      Value(WorldRotation,vrState.fpForearm[s],fRot)&&PoseMath::Normalize(fRot)){
+    const PoseMath::Quaternion dFore=Handshake::Aim(Handshake::Sub(wrPos2,elPos2),Handshake::Sub(clampedWrist,elPos2));
+    PoseMath::Quaternion newFRot=PoseMath::Multiply(dFore,fRot);
+    if(PoseMath::Normalize(newFRot)){
+     WriteValue(SetWorldRotation,vrState.fpForearm[s],newFRot);
+    }
+   }
+  }
+
+  // Write Hand world rotation aligned to VR controller orientation.
+  PoseMath::Quaternion curHRot{};
+  if(Value(WorldRotation,vrState.fpHand[s],curHRot)&&PoseMath::Normalize(curHRot)){
+   const PoseMath::Vector3 ctrlFwd=PoseMath::Rotate(targetHandRot,{0.f,0.f,1.f});
+   const PoseMath::Vector3 ctrlUp=PoseMath::Rotate(targetHandRot,{0.f,1.f,0.f});
+   PoseMath::Quaternion newHRot=Handshake::PalmRotation(curHRot,vrState.fpLocalFingerFwd[s],vrState.fpLocalPalmUp[s],ctrlFwd,ctrlUp);
+   if(PoseMath::Normalize(newHRot)){
+    WriteValue(SetWorldRotation,vrState.fpHand[s],newHRot);
+   }
+  }
+
+  // Record final palm center position & velocity for real-time breast touch physics ("摸奶").
+  PoseMath::Vector3 finalHandPos{},finalF2Pos{};
+  if(Value(Position,vrState.fpHand[s],finalHandPos)){
+   PoseMath::Vector3 palmPos=finalHandPos;
+   if(Living(vrState.fpFinger2[s])&&Value(Position,vrState.fpFinger2[s],finalF2Pos)){
+    palmPos=PoseMath::Lerp(finalHandPos,finalF2Pos,0.55f);
+   } else {
+    const auto fwd=PoseMath::Rotate(targetHandRot,{0.f,0.f,0.055f});
+    palmPos=Handshake::Add(finalHandPos,fwd);
+   }
+   PoseMath::Vector3 vel{};
+   if(vrState.fpPrevPalmValid[s]){
+    vel={
+     (palmPos.x-vrState.fpPrevPalmPos[s].x)/safeDt,
+     (palmPos.y-vrState.fpPrevPalmPos[s].y)/safeDt,
+     (palmPos.z-vrState.fpPrevPalmPos[s].z)/safeDt
+    };
+   }
+   vrState.fpPrevPalmPos[s]=palmPos;
+   vrState.fpPrevPalmValid[s]=true;
+   vrHandTouch.pos[s]=palmPos;
+   vrHandTouch.vel[s]=vel;
+   vrHandTouch.valid[s]=true;
+  }
+ }
+}
+
 void RestoreVrCamera(){
+ ClearVrFirstPersonBones();
  ReleaseVrDualEyeRts();
  if(vrState.fovSaved&&Living(vrState.savedCamera)){
   WriteValue(CameraSetFov,vrState.savedCamera,vrState.savedFov);
@@ -589,17 +876,22 @@ void ApplyVrCameraView(bool allowDualEyeRender){
  PoseMath::Quaternion anchorRot=vrState.baseCamRot;
  bool followPitch=vrState.settings.followPitch;
  if(vrState.settings.anchorMode==static_cast<int>(EaiVr::AnchorMode::FirstPerson)){
-  auto entity=Call(Main);
-  auto model=entity?Call(Model,entity):nullptr;
-  auto go=model?Call(ModelGo,model):nullptr;
-  auto root=go?Call(GoTransform,go):nullptr;
-  if(Living(root)){
-   PoseMath::Vector3 rPos{};PoseMath::Quaternion rRot{};
-   if(Value(Position,root,rPos)&&Value(WorldRotation,root,rRot)&&PoseMath::Normalize(rRot)){
-    const auto fwd=PoseMath::Rotate(rRot,{0.f,1.52f+vrState.settings.fpEyeUp,vrState.settings.fpEyeForward});
-    anchorPos={rPos.x+fwd.x,rPos.y+fwd.y,rPos.z+fwd.z};
-    anchorRot=rRot;
-    followPitch=false;
+  if(vrState.fpEyeValid){
+   anchorPos=vrState.fpEyeWorldPos;
+   anchorRot=vrState.fpEyeWorldRot;
+  } else {
+   auto entity=Call(Main);
+   auto model=entity?Call(Model,entity):nullptr;
+   auto go=model?Call(ModelGo,model):nullptr;
+   auto root=go?Call(GoTransform,go):nullptr;
+   if(Living(root)){
+    PoseMath::Vector3 rPos{};PoseMath::Quaternion rRot{};
+    if(Value(Position,root,rPos)&&Value(WorldRotation,root,rRot)&&PoseMath::Normalize(rRot)){
+     const auto fwd=PoseMath::Rotate(rRot,{0.f,1.52f+vrState.settings.fpEyeUp,vrState.settings.fpEyeForward});
+     anchorPos={rPos.x+fwd.x,rPos.y+fwd.y,rPos.z+fwd.z};
+     anchorRot=rRot;
+     followPitch=false;
+    }
    }
   }
  } else if(vrState.settings.anchorMode==static_cast<int>(EaiVr::AnchorMode::FreeView)){
@@ -613,14 +905,16 @@ void ApplyVrCameraView(bool allowDualEyeRender){
   followPitch=false;
  }
 
- // Apply GF2VR-style locomotion offset & turn yaw on top of anchor.
- anchorPos={
-  anchorPos.x+vrState.loco.offsetWorld.x,
-  anchorPos.y+vrState.loco.offsetWorld.y,
-  anchorPos.z+vrState.loco.offsetWorld.z
- };
- anchorRot=PoseMath::Multiply(anchorRot,PoseMath::YawPitch(vrState.loco.yawOffsetDeg,0.f));
- if(!PoseMath::Normalize(anchorRot))anchorRot={};
+ // Apply GF2VR-style locomotion offset & turn yaw on top of anchor (disabled in FirstPerson so head stays locked to Ryu's eyes).
+ if(vrState.settings.anchorMode!=static_cast<int>(EaiVr::AnchorMode::FirstPerson)){
+  anchorPos={
+   anchorPos.x+vrState.loco.offsetWorld.x,
+   anchorPos.y+vrState.loco.offsetWorld.y,
+   anchorPos.z+vrState.loco.offsetWorld.z
+  };
+  anchorRot=PoseMath::Multiply(anchorRot,PoseMath::YawPitch(vrState.loco.yawOffsetDeg,0.f));
+  if(!PoseMath::Normalize(anchorRot))anchorRot={};
+ }
 
  // True Same-Frame Dual-Eye Stereo (Native Unity Render Loop — ZERO manual Camera.Render() calls!):
  // Enable two isolated HGAdditionalCameraData eye cameras with ResetAspect + usePhysicalProperties=false
@@ -791,12 +1085,14 @@ void PumpVrRuntime(float dt){
   }
   vrState.loco.prevLeftStickClick=ctrl.leftStickClick;
   vrState.loco.prevLeftGrip=ctrl.leftGripPressed;
-  const auto baseRot=vrState.freeAnchorValid?vrState.freeAnchorRot:vrState.baseCamRot;
-  EaiVr::StepLocomotion(
-   vrState.loco,ctrl,baseRot,vrState.recenterYawDeg,track.head.rotation,
-   vrState.settings.worldScale,vrState.settings.moveSpeed,
-   vrState.settings.snapTurn,vrState.settings.snapTurnDeg,
-   vrState.settings.worldGrip,dt);
+  if(vrState.settings.anchorMode!=static_cast<int>(EaiVr::AnchorMode::FirstPerson)){
+   const auto baseRot=vrState.freeAnchorValid?vrState.freeAnchorRot:vrState.baseCamRot;
+   EaiVr::StepLocomotion(
+    vrState.loco,ctrl,baseRot,vrState.recenterYawDeg,track.head.rotation,
+    vrState.settings.worldScale,vrState.settings.moveSpeed,
+    vrState.settings.snapTurn,vrState.settings.snapTurnDeg,
+    vrState.settings.worldGrip,dt);
+  }
  }
 
  // Advance alternating eye ONCE per Unity frame (only used in Paired/Fast AER).

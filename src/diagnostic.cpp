@@ -1050,11 +1050,16 @@ void __fastcall Detour(void* instance,float dt,void* method){
  PumpSpawnCharacter();
  PumpFreeCamera(dt);
  PumpVrRuntime(dt);
+ RemoveVrFirstPersonBodyLayer();
  RemoveAhegaoLayer();
  RemoveMouthLayer();
  RemoveBreastLayer();
  PumpPose(dt);
+ ApplyVrFirstPersonBody(dt);
  PumpBreast(dt);
+ if(vrState.active&&vrState.settings.anchorMode==static_cast<int>(EaiVr::AnchorMode::FirstPerson)){
+  ApplyVrCameraView(true);
+ }
  attachmentMarker.world.reset();
  PumpMouth(dt);
  PumpAhegao(dt);
@@ -1123,7 +1128,7 @@ BE_Result BE_CALL Initialize(const BE_ThirdPartyHostV1* provided,const char* con
  bool loadedA=handshakeA.Load(moduleFolder/"motions/18.asf",moduleFolder/"motions/18_01.amc");
  bool loadedB=handshakeB.Load(moduleFolder/"motions/19.asf",moduleFolder/"motions/19_01.amc");
  Log(std::string("Handshake source assets: ")+(loadedA&&loadedB?"loaded":"unavailable"));
- Log("EndfieldAnimationImporter 4.0.0 initialized; follow research is read-only; verified preview modes retained");
+ Log("EndfieldAnimationImporter 4.1.1 initialized; follow research is read-only; verified preview modes retained");
  if(!offline){
   EaiVr::Initialize(provided,id);
   EaiVr::UpdateSettings(vrState.settings);

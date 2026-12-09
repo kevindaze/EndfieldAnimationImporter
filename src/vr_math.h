@@ -118,6 +118,8 @@ struct ControllerInput {
  float moveY = 0.0f; // left stick Y (-1..1)
  float turnX = 0.0f; // right stick X (-1..1)
  float rightGrip = 0.0f; // 0..1
+ bool leftHandPoseValid = false;
+ UnityPose leftHandUnity{};
  bool rightHandPoseValid = false;
  UnityPose rightHandUnity{};
  bool leftStickClick = false;

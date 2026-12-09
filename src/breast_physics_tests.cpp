@@ -76,5 +76,17 @@ int main(){int errors=0;auto check=[&](bool v,const char* name){if(!v){++errors;
   check(BreastPhysics::Length(angles)<.0001f,"returning upright restores the standing shape");
  }
  for(auto& [key,p]:profiles.items()){check(key.starts_with("chr_")&&p["frequency"].get<float>()>0&&p["damping"].get<float>()>0&&p["limit"].get<float>()>=0,"character calibration is valid");check(p["axis"]=="X"||p["axis"]=="Y"||p["axis"]=="Z","valid per-character bone axis");}
+ {
+  BreastPhysics::TouchSpring ts;
+  PoseMath::Vector3 handPos[2]{{0.f,-0.04f,0.06f},{2.f,2.f,2.f}};
+  PoseMath::Vector3 handVel[2]{{0.f,0.5f,0.f},{0.f,0.f,0.f}};
+  bool handValid[2]{true,false};
+  PoseMath::Vector3 tAng{},tShift{};
+  for(int i=0;i<20;++i)ts.Step({0.f,0.f,0.08f},{},{0.f,0.f,0.1f},handPos,handVel,handValid,1.f/60,0.55f,tAng,tShift);
+  check(BreastPhysics::Length(tAng)>0.01f&&tShift.y>0.002f,"VR hand touch produces upward breast deformation and shift");
+  handValid[0]=false;
+  for(int i=0;i<240;++i)ts.Step({0.f,0.f,0.08f},{},{0.f,0.f,0.1f},handPos,handVel,handValid,1.f/60,0.55f,tAng,tShift);
+  check(BreastPhysics::Length(tAng)<0.002f&&BreastPhysics::Length(tShift)<0.001f,"VR hand release settles smoothly back to rest");
+ }
  std::cout<<(errors?"FAIL":"PASS")<<": breast physics response and discontinuities\n";return errors?1:0;
 }

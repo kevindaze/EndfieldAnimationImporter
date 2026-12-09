@@ -329,12 +329,14 @@ struct RuntimeState {
  XrAction rightGripAction = XR_NULL_HANDLE;
  XrAction leftGripAction = XR_NULL_HANDLE;
  XrAction leftStickClickAction = XR_NULL_HANDLE;
+ XrAction leftPoseAction = XR_NULL_HANDLE;
  XrAction rightPoseAction = XR_NULL_HANDLE;
  XrAction rightAClickAction = XR_NULL_HANDLE;
  XrAction leftTriggerAction = XR_NULL_HANDLE;
  XrAction rightTriggerAction = XR_NULL_HANDLE;
  XrAction leftAimPoseAction = XR_NULL_HANDLE;
  XrAction rightAimPoseAction = XR_NULL_HANDLE;
+ XrSpace leftHandSpace = XR_NULL_HANDLE;
  XrSpace rightHandSpace = XR_NULL_HANDLE;
  XrSpace leftAimSpace = XR_NULL_HANDLE;
  XrSpace rightAimSpace = XR_NULL_HANDLE;
@@ -593,6 +595,10 @@ void DestroyXrSession() {
   g_vr.xr.destroySpace(g_vr.rightAimSpace);
   g_vr.rightAimSpace = XR_NULL_HANDLE;
  }
+ if (g_vr.leftHandSpace != XR_NULL_HANDLE && g_vr.xr.destroySpace) {
+  g_vr.xr.destroySpace(g_vr.leftHandSpace);
+  g_vr.leftHandSpace = XR_NULL_HANDLE;
+ }
  if (g_vr.rightHandSpace != XR_NULL_HANDLE && g_vr.xr.destroySpace) {
   g_vr.xr.destroySpace(g_vr.rightHandSpace);
   g_vr.rightHandSpace = XR_NULL_HANDLE;
@@ -602,7 +608,7 @@ void DestroyXrSession() {
   g_vr.actionSet = XR_NULL_HANDLE;
  }
  g_vr.moveStickAction = g_vr.turnStickAction = g_vr.rightGripAction = g_vr.leftGripAction =
-  g_vr.leftStickClickAction = g_vr.rightPoseAction = g_vr.rightAClickAction =
+  g_vr.leftStickClickAction = g_vr.leftPoseAction = g_vr.rightPoseAction = g_vr.rightAClickAction =
   g_vr.leftTriggerAction = g_vr.rightTriggerAction = g_vr.leftAimPoseAction = g_vr.rightAimPoseAction = XR_NULL_HANDLE;
  g_vr.actionsReady = false;
  g_vr.eyeCapturedPoseValid[0] = g_vr.eyeCapturedPoseValid[1] = false;
@@ -1038,6 +1044,7 @@ void InitXrActions() {
      !makeAction("right_grip", "Right Grip", XR_ACTION_TYPE_FLOAT_INPUT, g_vr.rightGripAction) ||
      !makeAction("left_grip", "Left Grip", XR_ACTION_TYPE_FLOAT_INPUT, g_vr.leftGripAction) ||
      !makeAction("left_stick_click", "Left Stick Click", XR_ACTION_TYPE_BOOLEAN_INPUT, g_vr.leftStickClickAction) ||
+     !makeAction("left_grip_pose", "Left Hand Pose", XR_ACTION_TYPE_POSE_INPUT, g_vr.leftPoseAction) ||
      !makeAction("right_grip_pose", "Right Hand Pose", XR_ACTION_TYPE_POSE_INPUT, g_vr.rightPoseAction) ||
      !makeAction("right_a_click", "Right A Toggle Panel", XR_ACTION_TYPE_BOOLEAN_INPUT, g_vr.rightAClickAction) ||
      !makeAction("left_trigger", "Left Trigger Click", XR_ACTION_TYPE_FLOAT_INPUT, g_vr.leftTriggerAction) ||
@@ -1076,6 +1083,7 @@ void InitXrActions() {
   {g_vr.rightGripAction, "/user/hand/right/input/squeeze/value"},
   {g_vr.leftGripAction, "/user/hand/left/input/squeeze/value"},
   {g_vr.leftStickClickAction, "/user/hand/left/input/thumbstick/click"},
+  {g_vr.leftPoseAction, "/user/hand/left/input/grip/pose"},
   {g_vr.rightPoseAction, "/user/hand/right/input/grip/pose"},
   {g_vr.rightAClickAction, "/user/hand/right/input/a/click"},
   {g_vr.leftTriggerAction, "/user/hand/left/input/trigger/value"},
@@ -1088,6 +1096,7 @@ void InitXrActions() {
  suggestProfile("/interaction_profiles/bytedance/pico_neo3_controller", touchBindings);
  suggestProfile("/interaction_profiles/valve/index_controller", touchBindings);
  suggestProfile("/interaction_profiles/khr/simple_controller", {
+  {g_vr.leftPoseAction, "/user/hand/left/input/grip/pose"},
   {g_vr.rightPoseAction, "/user/hand/right/input/grip/pose"},
   {g_vr.leftAimPoseAction, "/user/hand/left/input/aim/pose"},
   {g_vr.rightAimPoseAction, "/user/hand/right/input/aim/pose"},
@@ -1105,6 +1114,7 @@ void InitXrActions() {
   spaceCi.poseInActionSpace.position = {0, 0, 0};
   g_vr.xr.createActionSpace(g_vr.session, &spaceCi, &out);
  };
+ makeSpace(g_vr.leftPoseAction, g_vr.leftHandSpace);
  makeSpace(g_vr.rightPoseAction, g_vr.rightHandSpace);
  makeSpace(g_vr.leftAimPoseAction, g_vr.leftAimSpace);
  makeSpace(g_vr.rightAimPoseAction, g_vr.rightAimSpace);
@@ -1233,6 +1243,17 @@ void PollXrControllers(XrTime displayTime) {
  gi.action = g_vr.rightAClickAction;
  if (XR_SUCCEEDED(g_vr.xr.getActionBool(g_vr.session, &gi, &bl)) && bl.isActive) {
   rightAClick = bl.currentState != XR_FALSE;
+ }
+
+ XrSpaceLocation leftHandLoc{XR_TYPE_SPACE_LOCATION};
+ if (g_vr.leftHandSpace != XR_NULL_HANDLE && g_vr.localSpace != XR_NULL_HANDLE) {
+  if (XR_SUCCEEDED(g_vr.xr.locateSpace(g_vr.leftHandSpace, g_vr.localSpace, displayTime, &leftHandLoc)) &&
+      (leftHandLoc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT)) {
+   ci.leftHandPoseValid = true;
+   ci.leftHandUnity = OpenXrPoseToUnity(
+    {leftHandLoc.pose.position.x, leftHandLoc.pose.position.y, leftHandLoc.pose.position.z},
+    {leftHandLoc.pose.orientation.x, leftHandLoc.pose.orientation.y, leftHandLoc.pose.orientation.z, leftHandLoc.pose.orientation.w});
+  }
  }
 
  XrSpaceLocation rightHandLoc{XR_TYPE_SPACE_LOCATION};

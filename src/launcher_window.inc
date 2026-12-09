@@ -131,6 +131,9 @@ struct LauncherWindow {
     combined+=L"\r\n\r\n"+std::wstring(name)+L"\r\n"+Wide(text.c_str());
    }
    }
+   if(status==Status::LaunchFailed&&!messages.empty()){
+    combined+=L"\r\n\r\n["+std::wstring(Tr(L"錯誤",L"Error",L"エラー"))+L"] "+messages;
+   }
   }catch(const std::exception&){}
   if(combined!=hostLog){hostLog=std::move(combined);SetWindowTextW(log,hostLog.c_str());SendMessageW(log,EM_SETSEL,hostLog.size(),hostLog.size());SendMessageW(log,EM_SCROLLCARET,0,0);}
  }
@@ -202,7 +205,11 @@ struct LauncherWindow {
    try{
     auto result=model.launch.get();status=Status::Loaded;
     messages=std::wstring(Tr(L"遊戲已啟動，EAI 宿主已載入。PID ",L"Game started and EAI host loaded. PID ",L"ゲームが起動し、EAI ホストを読み込みました。PID "))+std::to_wstring(result.at("process_id").get<unsigned>());
-   }catch(const std::exception& error){status=Status::LaunchFailed;messages=Wide(error.what());}
+   }catch(const std::exception& error){
+    status=Status::LaunchFailed;
+    messages=Wide(error.what());
+    MessageBoxW(window,messages.c_str(),Tr(L"啟動失敗",L"Launch Failed",L"起動失敗"),MB_OK|MB_ICONERROR);
+   }
    EnableWindow(launchButton,TRUE);EnableWindow(vrModeButton,TRUE);EnableWindow(browseButton,TRUE);InvalidateRect(window,nullptr,FALSE);
   }
   RefreshLog();

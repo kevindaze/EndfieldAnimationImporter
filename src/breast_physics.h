@@ -114,4 +114,103 @@ struct Spring {
   return angle;
  }
 };
+// Interactive soft-body spring for VR hand-to-breast touch ("fondle/squish/jiggle").
+struct TouchSpring {
+ PoseMath::Vector3 angle{};
+ PoseMath::Vector3 angleVel{};
+ PoseMath::Vector3 shift{};
+ PoseMath::Vector3 shiftVel{};
+ void Reset(){*this=TouchSpring{};}
+ void Step(
+  const PoseMath::Vector3& breastWorld,
+  const PoseMath::Quaternion& chestFrame,
+  const PoseMath::Vector3& lever,
+  const PoseMath::Vector3 handPos[2],
+  const PoseMath::Vector3 handVel[2],
+  const bool handValid[2],
+  float dt,
+  float angleLimit,
+  PoseMath::Vector3& outAngle,
+  PoseMath::Vector3& outWorldShift){
+  outAngle={};outWorldShift={};
+  if(!PoseMath::Finite(breastWorld)||!std::isfinite(dt)||dt<=0.f||dt>.15f){Reset();return;}
+  PoseMath::Quaternion frame=chestFrame;
+  if(!PoseMath::Normalize(frame)){Reset();return;}
+  const auto invFrame=PoseMath::Inverse(frame);
+  PoseMath::Vector3 arm=lever;
+  if(!Unit(arm))arm={0,0,1};
+
+  constexpr float kTouchRadius=0.125f;
+  constexpr float kMaxShift=0.038f;
+  PoseMath::Vector3 targetAngle{};
+  PoseMath::Vector3 targetShiftLocal{};
+  for(int h=0;h<2;++h){
+   if(!handValid[h]||!PoseMath::Finite(handPos[h]))continue;
+   const PoseMath::Vector3 diff{
+    breastWorld.x-handPos[h].x,
+    breastWorld.y-handPos[h].y,
+    breastWorld.z-handPos[h].z
+   };
+   const float dist=Length(diff);
+   if(dist>=kTouchRadius)continue;
+   const float pen=std::clamp((kTouchRadius-dist)/kTouchRadius,0.f,1.f);
+   PoseMath::Vector3 pushDir=diff;
+   if(!Unit(pushDir))pushDir=PoseMath::Rotate(frame,{0,0,-1});
+   const PoseMath::Vector3 pushLocal=PoseMath::Rotate(invFrame,pushDir);
+   PoseMath::Vector3 velLocal{};
+   if(PoseMath::Finite(handVel[h])){
+    velLocal=PoseMath::Rotate(invFrame,{
+     std::clamp(handVel[h].x,-2.5f,2.5f),
+     std::clamp(handVel[h].y,-2.5f,2.5f),
+     std::clamp(handVel[h].z,-2.5f,2.5f)
+    });
+   }
+   const PoseMath::Vector3 forceLocal{
+    pushLocal.x*pen*1.35f+velLocal.x*pen*0.32f,
+    pushLocal.y*pen*1.35f+velLocal.y*pen*0.32f,
+    pushLocal.z*pen*1.35f+velLocal.z*pen*0.32f
+   };
+   const PoseMath::Vector3 torque=Cross(arm,forceLocal);
+   targetAngle.x+=torque.x*angleLimit*1.15f;
+   targetAngle.y+=torque.y*angleLimit*1.15f;
+   targetAngle.z+=torque.z*angleLimit*0.65f;
+   targetShiftLocal.x+=pushLocal.x*pen*kMaxShift+velLocal.x*pen*0.008f;
+   targetShiftLocal.y+=pushLocal.y*pen*kMaxShift+velLocal.y*pen*0.008f;
+   targetShiftLocal.z+=pushLocal.z*pen*kMaxShift+velLocal.z*pen*0.008f;
+  }
+  const float tAngMag=Length(targetAngle);
+  if(tAngMag>angleLimit&&tAngMag>1e-5f){
+   targetAngle={targetAngle.x*angleLimit/tAngMag,targetAngle.y*angleLimit/tAngMag,targetAngle.z*angleLimit/tAngMag};
+  }
+  const float tShMag=Length(targetShiftLocal);
+  if(tShMag>kMaxShift&&tShMag>1e-5f){
+   targetShiftLocal={targetShiftLocal.x*kMaxShift/tShMag,targetShiftLocal.y*kMaxShift/tShMag,targetShiftLocal.z*kMaxShift/tShMag};
+  }
+  const float w=6.2831853f*3.1f;
+  const float damp=0.45f;
+  const int steps=std::max(1,int(std::ceil(dt/.008f)));
+  const float h=dt/float(steps);
+  auto adv=[&](float& x,float& v,float t){v+=(w*w*(t-x)-2.f*damp*w*v)*h;x+=v*h;};
+  for(int n=0;n<steps;++n){
+   adv(angle.x,angleVel.x,targetAngle.x);
+   adv(angle.y,angleVel.y,targetAngle.y);
+   adv(angle.z,angleVel.z,targetAngle.z);
+   adv(shift.x,shiftVel.x,targetShiftLocal.x);
+   adv(shift.y,shiftVel.y,targetShiftLocal.y);
+   adv(shift.z,shiftVel.z,targetShiftLocal.z);
+   const float aLen=Length(angle);
+   if(aLen>angleLimit&&aLen>1e-5f){
+    angle={angle.x*angleLimit/aLen,angle.y*angleLimit/aLen,angle.z*angleLimit/aLen};
+    angleVel={};
+   }
+   const float sLen=Length(shift);
+   if(sLen>kMaxShift&&sLen>1e-5f){
+    shift={shift.x*kMaxShift/sLen,shift.y*kMaxShift/sLen,shift.z*kMaxShift/sLen};
+    shiftVel={};
+   }
+  }
+  outAngle=angle;
+  outWorldShift=PoseMath::Rotate(frame,shift);
+ }
+};
 }

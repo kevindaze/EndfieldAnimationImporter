@@ -49,6 +49,14 @@ def main():
              'UFBX-LICENSE.txt': ROOT / 'third_party/ufbx/LICENSE',
              'NLOHMANN-LICENSE.MIT': ROOT / 'third_party/nlohmann/LICENSE.MIT',
              'BETTER-ENDFIELD-LICENSE.txt': ROOT / 'third_party/better-endfield/LICENSE'}
+    openxr = ROOT / 'native/windows-x64/openxr_loader.dll'
+    if not openxr.is_file() or openxr.is_symlink():
+        raise SystemExit('Missing VR OpenXR loader: native/windows-x64/openxr_loader.dll')
+    oxr_bytes = openxr.read_bytes()
+    oxr_pe = struct.unpack_from('<I', oxr_bytes, 60)[0] if len(oxr_bytes) >= 64 else len(oxr_bytes)
+    if oxr_bytes[:2] != b'MZ' or oxr_bytes[oxr_pe:oxr_pe+6] != b'PE\0\0\x64\x86':
+        raise SystemExit('OpenXR loader must be Windows x64: native/windows-x64/openxr_loader.dll')
+    files['native/windows-x64/openxr_loader.dll'] = openxr
     for name in ('EModLoader.Launcher.exe', 'EModLoader.Host.dll', 'EModLoader.OfflineHost.exe', 'EModLoader.XInputProxy.dll'):
         runtime_file = args.eml_runtime / name
         content = runtime_file.read_bytes()

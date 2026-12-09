@@ -1,3 +1,20 @@
+## 4.1.1（2026-12-09）
+
+- 修復 GitHub Release 自動打包漏掉 `native/windows-x64/openxr_loader.dll` 導致下載 Release 壓縮包的玩家勾選 VR 模式直接顯示「起動失敗」的問題（`.gitignore`、`.github/scripts/package.py`、`src/launcher_window.inc`）：
+  - **Git 追蹤與打包驗證**：於 `.gitignore` 放行 `native/windows-x64/openxr_loader.dll`，並於 `.github/scripts/package.py` 強制將該檔案納入 Windows x64 發布壓縮包與 PE 架構檢查。
+  - **啟動失敗錯誤清楚顯示**：修正啟動器在發生錯誤時因自動捲動至 `host.log` 底端而遮蔽錯誤訊息的問題，改於底端附加錯誤摘要並直接彈出錯誤提示視窗。
+- 通過 `4.1.1` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.1.0 回退檔位於 `artifacts/rollback/4.1.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.1.0（2026-12-09）
+
+- **全新第一人稱 VR 沉浸式身體控制與即時胸部觸碰物理互動**（`src/vr_math.h`、`src/vr_openxr_runtime.cpp`、`src/vr_camera_runtime.inc`、`src/breast_physics.h`、`src/breast_physics_runtime.inc`、`src/diagnostic.cpp`）：
+  - **主控頭部精準雙眼視角與頭部隱藏**：切換至「第一人稱（角色頭部）」模式時，直接鎖定主控角色（如 Ryu）`Bip001_Head` 雙眼位置與胸腔方向作為視角基準（站姿、坐姿、俯身、躺姿皆能對齊雙眼），並自動將主控頭部縮放隱藏避免穿模遮擋，退出第一人稱或關閉 VR 時自動還原。
+  - **雙手 VR 手把完整手臂 IK 接管（上臂／下臂／手掌）**：補齊左手 OpenXR Grip Pose 追蹤，在第一人稱 VR 模式下於動畫播完後直接以雙手 VR 手把驅動主控角色的左右上臂、下臂與手掌（完全接管雙臂不交由動畫覆寫），依真實手臂比例 1:1 映射並自動校準手掌朝向。
+  - **即時 VR 雙手胸部觸碰互動**：於胸部物理系統新增左右獨立的軟組織觸碰彈簧（`TouchSpring`），當第一人稱 VR 雙手觸碰、按壓或撥動互動角色胸部時，左右胸會各自即時產生推擠位移、抬升偏轉與彈性回彈晃動（即使未手動勾選胸部物理，第一人稱 VR 雙手觸碰也會自動生效）。
+- 通過 `4.1.0` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機第一人稱雙眼位置、雙臂手把控制與胸部觸碰手感待頭顯上機確認。
+- 4.0.0 回退檔位於 `artifacts/rollback/4.0.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
 ## 4.0.0（2026-12-09）
 
 - **正式推出 OpenXR 同幀真雙眼立體 VR 大改版，並補齊三語使用手冊 VR 操作專節**（`module.json`、`src/diagnostic.cpp`、`README.md`、`README.en.md`、`README.ja.md`）：

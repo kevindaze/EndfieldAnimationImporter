@@ -1304,7 +1304,7 @@ bool UpdateLiquidD3DCustom() {
 void PumpEjaculationLiquid(float dt) {
  // Auto-trigger ONLY at the end of climax burst (when burstLeft transitions active -> 0, synced with climaxBubble.wav)!
  const bool climaxBurstNow = (ahegao.weights.burstLeft > 0.01f);
- if (!climaxBurstNow && liquidState.prevClimaxBurst) {
+ if (!climaxBurstNow && liquidState.prevClimaxBurst && soundSettings.climaxLiquidLink) {
   TriggerEjaculationBurst("climax_end");
  }
  liquidState.prevClimaxBurst = climaxBurstNow;

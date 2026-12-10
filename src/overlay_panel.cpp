@@ -375,6 +375,7 @@ Add(T(L"更新全部骨架（實際節點）"),Action::BoneScan);if(Group("fullS
   const wchar_t* voices[]{T(L"關閉"),T(L"少女"),T(L"御姐")};
   Add(std::wstring(T(L"人聲"))+L" · "+voices[snapshot.voice]+L" ▼",Action::VoiceSelect);
   Add(std::wstring(snapshot.autoClimaxNoInsert?L"☑ ":L"☐ ")+T(L"免插入自動累積高潮"),Action::AutoClimaxNoInsert);
+  Add(std::wstring(snapshot.climaxLiquidLink?L"☑ ":L"☐ ")+T(L"高潮結束自動射精連動"),Action::ClimaxLiquidLink);
  }
  if(page==3){
  Notice(T(L"已載入的原生 INI 參數可即時預覽。按「保存設定」保留調整，未生效時可重載 EFMI。"));Notice(T(L"請停用其他第一人稱／相機模組並重啟遊戲。"));if(Section("externalScan",T(L"模組掃描"))){Add(T(L"重新掃描"),Action::ExternalScan);Notice(T(L"清單來自 INI；不代表部件正在顯示。"));}

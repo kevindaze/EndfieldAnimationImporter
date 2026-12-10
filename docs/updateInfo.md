@@ -1,3 +1,11 @@
+## 4.5.3（2026-12-11）
+
+- 於「聲音」分頁（遊戲內懸浮面板與網頁介面）新增 **「高潮結束自動射精連動」開關**（`src/diagnostic.cpp`、`src/ejaculation_liquid_runtime.inc`、`src/overlay_panel.h`、`src/overlay_panel.cpp`、`ui/index.html`）：
+  - 預設開啟並自動保存至設定檔（`sound_settings.climax_liquid_link`）；關閉後高潮結束不再自動觸發射精／溢出效果，外部模型頁面的手動測試按鈕仍可照常使用。
+  - 同步重編並更新 `EAI.Launcher.exe` 至 `4.5.3`。
+- 通過 `4.5.3` Release 編譯（`Endfield.Interaction.dll`、`EAI.Launcher.exe`）、`ejaculation_liquid_tests`、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.5.2 回退檔位於 `artifacts/rollback/4.5.2`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
 ## 4.5.2（2026-12-11）
 
 - 微調 D3D11 自訂 HLSL 液體不透明度與停留淡出節奏（`src/ejaculation_liquid_d3d11.cpp`、`src/ejaculation_liquid.h`、`src/diagnostic.cpp`）：

@@ -125,7 +125,14 @@ void PumpFreeCamera(float dt){
  if(freeCamera.request==0){freeCamera.request=-1;StopFreeCamera();}
  if(freeCamera.request==1&&GameFocused()){freeCamera.request=-1;if(!freeCamera.enabled)BeginFreeCamera();}
  if(!freeCamera.enabled){if(FreeCameraInput::blocked){const auto since=FreeCameraInput::blockedSince.load();const auto now=GetTickCount64();if(FreeCameraInput::AllReleased()||(since&&now>=since&&now-since>=600)){FreeCameraInput::blocked=false;FreeCameraInput::blockedSince=0;presetKeys.fill(true);}}return;}
- if(FreeCameraInput::focusLost.exchange(false)||!GameFocused()){FreeCameraInput::ClearMotion();StopFreeCamera("自由相機已關閉：遊戲失去焦點");return;}
+ const bool focused=GameFocused();
+ if(FreeCameraInput::focusLost.exchange(false)||!focused){
+  FreeCameraInput::ClearMotion();
+  if(!focused){
+   if(Call(CameraMain)==freeCamera.camera&&Living(freeCamera.transform)&&ObserveGameCamera())ApplyFreeCameraView();
+   return;
+  }
+ }
  if(Call(CameraMain)!=freeCamera.camera||!Living(freeCamera.transform)||Call(Main)!=freeCamera.entity){StopFreeCamera("自由相機已關閉：場景或角色已變更");return;}
  if(!WriteValue(InputToggleAll,freeCamera.inputManager,false)){StopFreeCamera("自由相機輸入攔截未接通，未啟用");return;}
  if(freeCamera.reset){freeCamera.reset=false;if(!ResetFreeCamera())freeCamera.status="無法取得角色位置";}

@@ -61,6 +61,13 @@ struct MouthRuntime {
  uint64_t sourceLease=0,targetLease=0,attemptedTarget=0;
  MouthContact::LipOpening lips;
  PoseMath::Quaternion base{},written{};
+ bool liquidPelvisInserted=false;
+ PoseMath::Vector3 liquidPelvisPos{};
+ PoseMath::Vector3 liquidPelvisOutDir{0.f,-0.3f,1.f};
+ bool liquidMouthInserted=false;
+ PoseMath::Vector3 liquidMouthLeftPos{};
+ PoseMath::Vector3 liquidMouthRightPos{};
+ PoseMath::Vector3 liquidMouthOutDir{0.f,-0.2f,1.f};
 } mouthContact;
 
 struct AttachmentMarkerState{
@@ -498,10 +505,11 @@ PoseMath::Vector3 MouthTransformPoint(const ReferenceMatrix& matrix,PoseMath::Ve
          m[2]*p.x+m[6]*p.y+m[10]*p.z+m[14]};
 }
 
-bool MouthInverseBind(Pins& pins,void* pelvis,ReferenceMatrix& result){
- if(!skinnedRenderer.type_object||!methods[BindPoses].resolved.method_info)return false;
+bool MouthInverseBind(Pins& pins,void* pelvis,ReferenceMatrix& result,void* modelGo=nullptr){
+ void* targetModel=modelGo?modelGo:pose.model;
+ if(!Living(targetModel)||!skinnedRenderer.type_object||!methods[BindPoses].resolved.method_info)return false;
  bool inactive=true;void* args[]{skinnedRenderer.type_object,&inactive};
- auto renderers=pins.Keep(Call(Components,pose.model,args));
+ auto renderers=pins.Keep(Call(Components,targetModel,args));
  int dim=0,count=0;void* lengthArgs[]{&dim};
  if(!renderers||!Value(Length,renderers,count,lengthArgs)||count<1||count>256)return false;
  float best=.45f;
@@ -857,6 +865,8 @@ void ApplyLowerFaceHinge(PoseMath::Vector3 pivot,PoseMath::Quaternion worldDelta
 
 void PumpMouth(float dt){
  mouthContact.insertedDuringPlayback=false;
+ mouthContact.liquidPelvisInserted=false;
+ mouthContact.liquidMouthInserted=false;
  using namespace MouthContact;
  using enum Attachment;
  if(mouthContact.rebind){ClearMouthBinding();mouthContact.attemptedTarget=0;mouthContact.rebind=false;}
@@ -957,6 +967,21 @@ void PumpMouth(float dt){
   }
   const bool published=publish();
   const auto aimedTip=bufferWorld(RotateAround(pivot,mouthContact.followRotation,tip));
+  const bool pelvicInsertedNow=pelvic&&valid&&rendererReady&&
+   (CrossesPelvicAnchor({probe.base,published?aimedTip:probe.tip},anchor)||
+    MouthContact::Length(Subtract(anchor,aimedTip))<0.085f);
+  if(pelvicInsertedNow){
+   const Vector3 tipWorld=published?aimedTip:probe.tip;
+   const Vector3 axisVec=Subtract(tipWorld,probe.base);
+   const float axisLen=MouthContact::Length(axisVec);
+   const Vector3 axisDir=axisLen>1e-4f?Scale(axisVec,1.f/axisLen):Vector3{0.f,0.3f,-1.f};
+   const float proj=std::clamp(Dot(Subtract(anchor,probe.base),axisDir),0.f,axisLen);
+   const Vector3 shaftCenterAtOrifice=Add(probe.base,Scale(axisDir,proj));
+   const Vector3 outDir=Scale(axisDir,-1.f);
+   mouthContact.liquidPelvisInserted=true;
+   mouthContact.liquidPelvisOutDir=outDir;
+   mouthContact.liquidPelvisPos=Add(shaftCenterAtOrifice,Scale(outDir,0.008f));
+  }
   if(pelvic&&valid&&rendererReady&&audioPlaying)
    mouthContact.insertedDuringPlayback=audioPlaying&&CrossesPelvicAnchor({probe.base,published?aimedTip:probe.tip},anchor);
   const float tipGap=valid?MouthContact::Length(Subtract(anchor,aimedTip)):0.f;
@@ -1065,6 +1090,15 @@ void PumpMouth(float dt){
   }
  }
  mouthContact.lips.Step(touching,retainedOverlap,inserted,target,dt);
+ if(rendererReady&&lipReference&&(mouthContact.lips.HasEntered()||retainedOverlap||mouthContact.insertedDuringPlayback)){
+  const float halfW=std::clamp(entrance.width*0.46f,0.014f,0.032f);
+  mouthContact.liquidMouthInserted=true;
+  mouthContact.liquidMouthOutDir=entrance.outward;
+  mouthContact.liquidMouthLeftPos=Add(Subtract(entrance.center,Scale(entrance.right,halfW)),
+   Subtract(Scale(entrance.outward,0.022f),Scale(entrance.up,0.008f)));
+  mouthContact.liquidMouthRightPos=Add(Add(entrance.center,Scale(entrance.right,halfW)),
+   Subtract(Scale(entrance.outward,0.022f),Scale(entrance.up,0.008f)));
+ }
  UpdateMouthAudio(audioPlaying&&rendererReady&&mouthContact.lips.touching);
  auto now=GetTickCount64();
  if(!rendererReady)mouthContact.status="DIH 追蹤需要本版內建 EFMI";

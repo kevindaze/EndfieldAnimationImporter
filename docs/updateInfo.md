@@ -1,3 +1,217 @@
+## 4.5.2（2026-12-11）
+
+- 微調 D3D11 自訂 HLSL 液體不透明度與停留淡出節奏（`src/ejaculation_liquid_d3d11.cpp`、`src/ejaculation_liquid.h`、`src/diagnostic.cpp`）：
+  - **約 60% 不透明度柔透水光**：調整主體基礎不透明度至 `0.36`～`0.58`、收斂 Fresnel 邊緣與高光透明度上限至 `0.74`，呈現約 60% 不透明的半透水潤乳白質感，底層膚色／髮色可柔和透出且不失濕亮反光。
+  - **約 7 秒後平滑淡出**：將射出與溢出液絲／液滴的停留壽命統一調整為約 `9.6`～`11.2` 秒（身體貼附上限 `11.5` 秒），並拉長淡出區間至 `3.5` 秒（約 7 秒起開始以透明度平滑淡出消失，且不再驟然縮細）。
+- 通過 `4.5.2` Release 編譯、`ejaculation_liquid_tests`、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.5.1 回退檔位於 `artifacts/rollback/4.5.1`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.5.1（2026-12-11）
+
+- 修正射精起點與龜頭出口偏移問題，並完整支援 **Ryu** 與 **endmin dih out** 兩種模型的即時尺寸／位置／旋轉縮放連動（`src/mouth_contact_runtime.inc`、`src/ejaculation_liquid_runtime.inc`、`src/ejaculation_liquid.h`、`src/diagnostic.cpp`、`src/ejaculation_liquid_tests.cpp`）：
+  - **修復待機時 `MouthInverseBind` 空指標錯誤**：原本 `MouthInverseBind` 固定讀取雙人動畫用的 `pose.model`，在待機或手動測試時為空值而失敗，導致退回骨盆估算偏移並重複輸出 `Invocation failed: GetComponentsInChildren`；現改為接受當前主控模型的 `ModelGo`，待機與雙人動畫皆能精準綁定真實龜頭出口。
+  - **Ryu 與 endmin dih out 雙模型自動探索與即時縮放追蹤**：未手動掃描外部模型時自動載入目錄並支援 `Component 10 Ryu Mat06/Mat06_07` 與 `Component 9 / dih`／`weap`；每幀即時套用外部模型網格調整的縮放（`0.1x`～`3.0x`）、位移、旋轉與 `followRotation` 彎曲，讓龜頭出口與穴口溢出半徑隨陰莖大小同步精準移動，切換模型重掃時自動重綁。
+- 通過 `4.5.1` Release 編譯、`ejaculation_liquid_tests`（新增 `TestGlansTipLiveScaling` 驗證 `0.5x`／`2.0x` 縮放與位移追蹤）、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.5.0 回退檔位於 `artifacts/rollback/4.5.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.5.0（2026-12-10）
+
+- 全面重構 3D 射精與溢出液體渲染管線為 **原生 D3D11 自訂 HLSL 二次元黏稠半透明水光著色器＋連續平滑漸細 3D 流體網格**，徹底告別 Unity 內建霧面球體／棒狀拼湊外觀，並完整相容 2D 桌面與 VR 真雙眼立體深度遮擋（`src/ejaculation_liquid.h`、`src/ejaculation_liquid_d3d11.h`、`src/ejaculation_liquid_d3d11.cpp`、`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`、`src/ejaculation_liquid_tests.cpp`、`CMakeLists.txt`）：
+  - **自訂 HLSL 5.0 二次元黏稠液體著色器**：於 `System32\d3d11.dll` 攔截單一透明標記繪製（`HGRP/Effect/VFXAdvance` 標記＋唯一 4×4 `RenderTexture` 識別，不衝突 EFMI 且零額外碰撞體），直接於終末地真實 Linear HDR 場景色緩衝與硬體深度緩衝（自動偵測 Reverse-Z 與 RenderTexture Y-Flip）內繪製液體；呈現「細絲微透、厚滴濃白」的厚度驅動真半透明混合、明亮奶油白 Fresnel 邊緣光暈與銳利濕潤雙高光（經終末地 ACES 色調映射與 Bloom 自然發亮）。
+  - **Catmull-Rom 連續平滑漸細 3D 流體網格**：以 2 倍 Catmull-Rom 曲線細分產生 10 邊連續漸細黏稠液絲、圓潤淚滴端蓋、穴口／嘴角張開牽絲底盤、沿角色臉／髮／身體法線貼合壓扁的二次元流掛帶狀與有機波形積液，並自動驗證 100% 外向三角面繞向。
+  - **VR 真雙眼立體支援與自動容錯**：依 Viewport 尺寸自動切換左右眼非對稱投影矩陣；若特定地圖未能攔截標記，自動嘗試 `HGRP/LitForward` 標記並保留原有 Unity 3D 池退路。
+- 通過 `4.5.0` Release 編譯、`ejaculation_liquid_tests`（含 `d3dcompiler_47.dll` 實機 HLSL 5.0 編譯驗證、Reverse-Z／Y-Flip 矩陣驗證與三種噴發模式 100% 外向網格驗證）、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.4.0 回退檔位於 `artifacts/rollback/4.4.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.4.0（2026-12-10）
+
+- 升級 3D 液體系統為 **二次元高亮度暖乳白＋半透明外暈雙層材質** 與 **搭檔臉部／頭髮／身體貼附滑落系統**（`src/ejaculation_liquid.h`、`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **搭檔身體碰撞貼附與表面滑落**：即時追蹤搭檔頭部（臉／髮）、胸口、骨盆與左右大腿骨架碰撞體，射出或溢出的液體碰到角色身體時會轉存該骨架局部座標、隨角色動作貼合移動，並沿表面法線壓扁成光滑流掛條紋、在重力下緩慢黏稠下滑並停留約 18～24 秒。
+  - **二次元乳白＋半透明外暈雙層渲染**：主體池擴增至 144 支無碰撞膠囊＋72 顆球體（高亮度暖乳白 `HGRP/LitForward`，擺脫暗沉灰綠），另配 32 顆 `HGRP/Effect/VFXAdvance` 半透明乳白外暈球體提供柔和透邊；同步收緊鏈節最大拉伸使曲線更圓順自然。
+  - **彎曲 Ryu 前端精準對齊**：`ResolveLiquidOrigin` 同步套用 `mouthContact.followRotation`，不論待機或互動彎曲都能精準對齊陰莖真實前端。
+- 通過 `4.4.0` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.10 回退檔位於 `artifacts/rollback/4.3.10`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.10（2026-12-10）
+
+- 修正站立待機時射精起點偏移與暗處發灰偏綠問題（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **待機自動載入 Ryu 精確頂點**：未播放雙人動畫時首次觸發即自動執行 `PrepareMouthGeometry()` 載入 Ryu 陰莖真實前端頂點座標，消除退回骨盆估算造成的偏移。
+  - **HDR 暖乳白提亮**：將 `_BaseColor` 提亮至 HDR 暖奶油白 `{2.60, 2.50, 2.20}` 並提高 `_EmissiveColor` 至 `{1.20, 1.15, 0.98}`，克服暗綠環境光使液體呈現乾淨明亮的暖乳白色。
+- 通過 `4.3.10` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.9 回退檔位於 `artifacts/rollback/4.3.9`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.9（2026-12-10）
+
+- 修復 `4.3.8` 於 `HGRP/LitForward` 強制切換 `_SURFACE_TYPE_TRANSPARENT`／`renderQueue=3000` 導致液體隱形的問題，恢復 100% 可見並調亮為暖奶油乳白色（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **恢復已驗證可見的 `HGRP/LitForward` 管線**：移除不相容的透明關鍵字與 `renderQueue=3000` 覆寫。
+  - **暖黃乳白提亮＋次表面透光感**：設定 `_BaseColor = {1.00, 0.97, 0.86, 1.00}` 搭配 `_EmissiveColor = {0.34, 0.32, 0.25, 1.00}`，讓液體呈現更白、略帶暖黃的奶油乳白光澤。
+- 通過 `4.3.9` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.8 回退檔位於 `artifacts/rollback/4.3.8`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.8（2026-12-10）
+
+- 調校 3D 射精液體色澤為更亮、略帶暖黃的乳白色並啟用 `HGRP/LitForward` 半透明混合（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **暖乳白提亮**：將 `_BaseColor` 調為暖象牙乳白 `{1.00, 0.98, 0.90, 0.68}`，並補上微弱暖白自發光（`_EmissiveColor`／`_EmissionColor`）避免陰影下偏暗發灰。
+  - **半透明水感**：於新建的 `HGRP/LitForward` 材質上設定 `_SurfaceType=1`、`_BlendMode=0`、`_AlphaSrcBlend=5`、`_AlphaDstBlend=10`、`renderQueue=3000` 並啟用 `_SURFACE_TYPE_TRANSPARENT` 關鍵字，呈現水潤半透明效果。
+- 通過 `4.3.8` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.7 回退檔位於 `artifacts/rollback/4.3.7`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.7（2026-12-10）
+
+- 徹底消除 3D 射精液體的金屬水銀反光（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **改由 `HGRP/LitForward` Shader 新建乾淨材質**：不再複製寶箱材質實例（避免繼承隱藏的金屬 PBR 貼圖與金屬 Shader 關鍵字），直接以 `Material(shader)` 建立全新無金屬材質並套用乳白色與 `_Metallic=0`。
+- 通過 `4.3.7` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.6 回退檔位於 `artifacts/rollback/4.3.6`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.6（2026-12-10）
+
+- 徹底去除 3D 射精液體繼承自寶箱材質的金屬水銀感（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **動態列舉並置換所有金屬／PBR 貼圖槽**：透過 `Material.GetTexturePropertyNames()` 逐一列舉 `HGRP/LitForward` 的全部貼圖欄位，除底色貼圖套用 `Texture2D.whiteTexture`、法線貼圖清空外，其餘金屬／PBR／細節貼圖全面改綁 `Texture2D.blackTexture`（`R=0` 去金屬、`A=1` 保留濕潤光澤），並於診斷日誌輸出完整 Shader 屬性清單以便後續微調水感透明度。
+- 通過 `4.3.6` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.5 回退檔位於 `artifacts/rollback/4.3.5`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.5（2026-12-10）
+
+- 精準校正小穴溢出起點與黏附位置至「陰莖半徑外圍與小穴交界處」（`src/mouth_contact_runtime.inc`、`src/ejaculation_liquid.h`、`src/diagnostic.cpp`）：
+  - **陰莖軸線與穴口平面交點**：改以陰莖中軸投射至穴口平面的交點作為中心（微外偏 `0.8cm`），不再懸空前移。
+  - **陰莖半徑外圍圓周湧出＋鎖定黏附**：沿垂直陰莖軸線的下側與左右外圍圓周（半徑 `2.3cm`）生成溢出液絲與液滴，並在每條液絲上保存 `tetherOffset` 使黏附期間尾端緊貼陰莖外圍與穴口接縫，不再回吸至陰莖中軸內部。
+- 通過 `4.3.5` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.4 回退檔位於 `artifacts/rollback/4.3.4`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.4（2026-12-10）
+
+- 修復 `4.3.3` 改選 `HGRP/LitTransparent`（樹葉透明材質）導致 3D 液體隱形的問題，恢復採用已實機驗證可見的 `HGRP/LitForward` 並移除金屬貼圖與加上半透明水感混合（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **恢復 `HGRP/LitForward` 優先**：避開無法於 3D 基本體成像的 `HGRP/LitTransparent` 樹葉材質，確保 100% 可見與真實深度遮擋。
+  - **去金屬＋半透明乳白水感**：清空繼承的 `_MaskMap`／`_NormalMap` 以徹底去除寶箱金屬水銀反光，套用 `_Metallic=0`、乳白半透明色（`alpha=0.72`）與 `SrcAlpha / OneMinusSrcAlpha` 混合。
+- 通過 `4.3.4` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.3 回退檔位於 `artifacts/rollback/4.3.3`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.3（2026-12-10）
+
+- 調整 3D 射精液體的高潮觸發時機與水感半透明乳白材質（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **高潮結束才射出／溢出**：改為僅在高潮爆發結束當下（與 `climaxBubble.wav` 同步）觸發射精或穴口／嘴角溢出，不再於高潮剛開始時提前觸發。
+  - **去除金屬反光並改為水感半透明乳白**：優先選用 `HGRP/LitTransparent` 或非金屬 `HGRP/LitForward` 材質，並清空繼承自場景材質的 `_MaskMap`／`_ParamMap`／`_PBRMap`／`_MetallicGlossMap`／`_BumpMap`／`_NormalMap` 等金屬與法線貼圖，搭配半透明乳白混合（`alpha=0.76`、`SrcAlpha/OneMinusSrcAlpha`、`Metallic=0`）呈現水潤半透明白濁質感。
+- 通過 `4.3.3` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.2 回退檔位於 `artifacts/rollback/4.3.2`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.2（2026-12-10）
+
+- 強化穴口／嘴角溢出可見度與高潮尾聲補發（`src/ejaculation_liquid.h`、`src/mouth_contact_runtime.inc`、`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **穴口外緣雙股湧出**：將穴口溢出起點外推至 `4.5cm`（略下偏 `1.2cm`），並改為沿陰莖左右兩側（`±2.2~3.2cm`）同步湧出雙股加粗黏稠液絲與液滴，避免被骨盆／陰莖模型遮擋。
+  - **嘴角外推**：嘴角溢出點外推至 `2.2cm`，避免貼近臉頰被遮擋。
+  - **高潮尾聲補發（`climax_afterdrip`）**：除高潮爆發起點外，於高潮結束播放氣泡音（`climaxBubble.wav`）當下若仍處於體內／嘴部插入狀態，自動再補發一波濃稠溢出。
+- 通過 `4.3.2` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.1 回退檔位於 `artifacts/rollback/4.3.1`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.1（2026-12-10）
+
+- 修正 3D 射精液體的鏈節旋轉、乳白材質反光與本機部署路徑問題（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **修復水平／斜向拉絲直立成柱的旋轉錯誤**：`LiquidQuatFromY` 原先誤用 `PoseMath::Normalize`（會拒絕平方長度 `> 1.5` 的未正規化四元數），改為直接以實際長度正規化，使空中弧線與落地液絲正確貼合行進方向與地面。
+  - **降低借用 `HGRP/LitForward` 材質金屬感**：補齊 `_MetallicScale`、`_MetallicRemapMin/Max` 與 `_SmoothnessRemapMin/Max` 調校，呈現更自然的乳白濕潤反光。
+  - **修正本機部署路徑**：確認將 `Endfield.Interaction.dll` 正確更新至 `native/windows-x64/Endfield.Interaction.dll`（並清除前次誤放於根目錄的多餘副本），確保穴口溢出、嘴角溢出與高潮自動觸發於實機生效。
+- 通過 `4.3.1` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.3.0 回退檔位於 `artifacts/rollback/4.3.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.3.0（2026-12-10）
+
+- 升級 3D 射精液體系統，新增 **體內穴口溢出／嘴角溢出／體外拋物線自動切換** 與 **高潮自動觸發**（`src/ejaculation_liquid.h`、`src/ejaculation_liquid_runtime.inc`、`src/mouth_contact_runtime.inc`、`src/diagnostic.cpp`）：
+  - **體內穴口溢出模式（`PelvisOoze`）**：於骨盆／穴口吸附且偵測到插入（或陰莖前端位於穴口 8.5cm 內）時，自動改由配角穴口邊緣以低初速分 5 波緩慢湧出濃稠黏液，尾端長時間黏附穴口被重力拉細拉絲並斷裂滴落。
+  - **嘴部嘴角溢出模式（`MouthOoze`）**：於嘴部吸附且偵測到插入口內時，自動改由配角左右嘴角同步緩慢溢出黏稠白絲與液滴，順著下巴拉絲垂落。
+  - **體外拋物線射出模式（`ExternalShoot`）**：位於體外時維持原本由陰莖前端高速拋物線噴射 4 波黏稠液柱＋飛濺細滴＋射後垂絲的物理表現。
+  - **高潮自動觸發**：當高潮進度條達到 100% 進入高潮爆發當下，自動依當下姿勢觸發對應模式（同時保留外部模型頁面的手動測試按鈕）。
+- 通過 `4.3.0` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.10 回退檔位於 `artifacts/rollback/4.2.10`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.10（2026-12-10）
+
+- 徹底解決 `4.2.1`～`4.2.9` 動態自建 `Mesh` 頂點緩衝於終末地 `HGRenderPipeline` 不出圖的問題，改用已實機驗證可見的 **無碰撞 3D Capsule＋Sphere 物件池搭配終末地 `HGRP/LitForward` 高光乳白材質**（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **無縫黏稠拉絲 3D 渲染**：72 支無碰撞 3D `Capsule` 依物理鏈節即時拉伸變細、旋轉對接成連續黏稠液柱，搭配 32 顆無碰撞 3D `Sphere` 呈現厚實前端液滴、飛濺細滴與落地水漬，並於建立時立即銷毀全部 `Collider` 確保零碰撞不推角色。
+  - **100% 真實硬體深度遮擋＋原生 VR 雙眼**：直接套用已於 `4.2.8` 實機驗證可見的 `HGRP/LitForward` 高光乳白材質，可被前方角色／衣物／場景物件精準遮擋並吃得到場景真實打光。
+- 通過 `4.2.10` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.9 回退檔位於 `artifacts/rollback/4.2.9`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.9（2026-12-10）
+
+- 依 `4.2.8` 實機 A/B 驗證結果（確認 `HGRP/LitForward`＋`CreatePrimitive` 宿主可於終末地正常渲染並具真實深度遮擋），將 3D 射精液體改掛載於**已移除 `Collider` 的 `CreatePrimitive` 宿主**並移除診斷白球（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **零碰撞體積**：建立宿主時立即銷毀內建 `SphereCollider`，不再推動主控角色。
+  - **高光濕潤乳白 `HGRP/LitForward` 材質**：保留不破壞管線關鍵字的安全調校並加上高光滑度與雙面保護（`_Smoothness=0.96`、`_Roughness=0.04`、`_CullMode=0`）。
+- 通過 `4.2.9` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.8 回退檔位於 `artifacts/rollback/4.2.8`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.8（2026-12-10）
+
+- 簡化 3D 射精液體材質調校（移除可能破壞 `HGRP/LitForward` 狀態的關鍵字清除），並加入 12cm 內建球體 A/B 探針定位 `HGRenderPipeline` 渲染行為（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）。
+- 通過 `4.2.8` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.7 回退檔位於 `artifacts/rollback/4.2.7`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.7（2026-12-10）
+
+- 將 3D 射精液體切換至終末地 Forward／VFX／水體著色器通道，並補齊 `Mesh.GetIndexCount(0)` 驗證（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **改用終末地 Forward／VFX 材質（`HGRP/LitWater` → `HGRP/LitForward` → `HGRP/LitEffect` → `HGRP/Effect/VFXBaseV2` → `HGRP/Unlit`／`HGRP/SingleColor` → `HGRP/LitTransparent`）**：避開延遲靜態道具（`HGRP/Lit`）與角色專屬緩衝（`HGRP/CharacterNPR_Skin`）的管線限制，改走原生 Forward／VFX `DrawRenderers` 通道以取得完整硬體深度遮擋與 VR 雙眼繪製，同時記錄場景材質著色器清單與 `idxCount`。
+- 通過 `4.2.7` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.6 回退檔位於 `artifacts/rollback/4.2.6`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.6（2026-12-10）
+
+- 修正 `4.2.5` 3D 射精液體因位於預設圖層 `0` 而被終末地 `HGRenderPipeline` 角色渲染通道過濾的問題（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **同步主控角色 `SkinnedMeshRenderer` 子物件的真實 `layer` 與 `renderingLayerMask`**：建立 3D 液體 `MeshRenderer` 時直接讀取主控角色運作中的 `SkinnedMeshRenderer` 圖層與 `renderingLayerMask` 並完整對齊，確保 `HGRP/CharacterNPR_Skin` 通道精準繪製液體網格並記錄配對結果。
+- 通過 `4.2.6` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.5 回退檔位於 `artifacts/rollback/4.2.5`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.5（2026-12-10）
+
+- 修正 `4.2.4` 複製靜態道具 `HGRP/Lit` 材質時雖然 `Renderer.isVisible=1` 仍未繪出像素的問題（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **改為複製動態角色材質（`HGRP/CharacterNPR_Skin`）並補齊頂點色 `Mesh.colors`**：避開終末地靜態道具 `HGRP/Lit` 材質的特殊批次／消融狀態，改複製場景中已確認正常繪製的動態 `HGRP/CharacterNPR_Skin`（次選 `HGRP/Factory/LitFactoryTubeWater`／`HGRP/WaterForwardRendering`）材質實例，同時為所有頂點寫入純白不透明頂點色 `(1,1,1,1)` 並記錄場景水體材質清單與第 15 幀 `boundsExt`。
+- 通過 `4.2.5` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.4 回退檔位於 `artifacts/rollback/4.2.4`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.4（2026-12-10）
+
+- 修復 `4.2.3` 複製到 Unity Built-in `Standard` 著色器被終末地 `HGRenderPipeline` 略過導致液體不顯示的問題（`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **移除 Built-in `Standard` 路徑，改用場景運作中的 `HGRP/Lit` 材質搭配 `Texture2D.whiteTexture`**：以 `Texture2D.whiteTexture` 取代 `null` 綁定基底／遮罩貼圖，同時搭配停用 `_NORMALMAP` 關鍵字與完整 `Mesh.tangents`，確保終末地 SRP 管線穩定繪製純白高光 3D 液體，並於第 15 幀記錄 `Renderer.isVisible` 供驗證。
+- 通過 `4.2.4` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.3 回退檔位於 `artifacts/rollback/4.2.3`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.3（2026-12-10）
+
+- 修正 `4.2.2` 3D 射精液體仍因法線貼圖關鍵字與缺少切線導致不可見的問題（`src/ejaculation_liquid.h`、`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **優先複製 Unity `CreatePrimitive` 預設乾淨材質並停用 `_NORMALMAP` 關鍵字**：避免複製場景物件材質並清空 `_NormalMap` 時因殘留 `_NORMALMAP` 關鍵字與缺少 `Mesh.tangents` 產生 `NaN` 法線；同時補齊 3D 網格切線陣列（`Mesh.set_tangents`）、保持圖層為預設可見層 `0`、微調液體半徑比例（`1.45x`），並於日誌補記 `Mesh.bounds`、`activeInHierarchy` 與 `Renderer.isVisible` 供即時驗證。
+- 通過 `4.2.3` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.2 回退檔位於 `artifacts/rollback/4.2.2`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.2（2026-12-10）
+
+- 修復 `4.2.1` 原生 3D 射精液體網格不可見的問題（`src/ejaculation_liquid.h`、`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **克隆場景內運作中的 `HGRP/Lit` 實體材質**：修正 `4.2.1` 直接以 `new Material(HGRP/Lit)` 建立空材質導致終末地 `HGRenderPipeline` 混合模式／關鍵字未初始化而不出圖的問題；改為搜尋並複製場景中已啟用的不透明 `HGRP/Lit` 材質實例、清除繼承貼圖（`_BaseMap`/`_NormalMap`/`_MaskMap` 等）並調校為純淨高光乳白色（同時關閉背面剔除 `_CullMode=0` 與補上 UV0）。
+  - **修正 3D 管狀三角形繞序與局部座標系**：修正管身與前後端帽在 Unity 左手座標系下的順時針外向繞序（避免背面剔除），並將網格頂點改為相對於陰莖前端的局部座標、直接把 `GameObject.transform.position` 同步至發射點並對齊主控角色圖層，確保視錐裁切與光照探針正確運作。
+- 通過 `4.2.2` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.2.1 回退檔位於 `artifacts/rollback/4.2.1`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.1（2026-12-09）
+
+- 將測試版射精黏稠拉絲升級為 **Unity 原生 3D 實體網格渲染（`MeshFilter` + `MeshRenderer`）與終末地 PBR 濕潤乳白材質**（`src/ejaculation_liquid.h`、`src/ejaculation_liquid_runtime.inc`、`src/diagnostic.cpp`）：
+  - **真實硬體深度遮擋與 VR 雙眼原生支援**：即時生成平滑法線 3D 管狀拉絲與液滴三角網格並直接送入終末地 `HGRenderPipeline` 渲染，前方角色、肢體、衣物與場景物件會自然精準遮擋液體，同時於桌面與 VR 雙眼立體模式原生同步呈現。
+  - **終末地 PBR 高光濕潤乳白材質**：自動掃描終末地已載入水體／PBR 著色器並複製 `HGRenderPipelineAsset` 預設 `Lit` 材質，調校為高不透明度乳白本體（`_BaseColor`）搭配高光滑度（`_Smoothness = 0.96` / `_Roughness = 0.04`）與清漆高光（`_CoatMask = 1.0`），即時反映遊戲內真實光照、環境反射與陰影。
+- 通過 `4.2.1` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機深度遮擋與材質光澤表現待遊戲內上機確認。
+- 4.2.0 回退檔位於 `artifacts/rollback/4.2.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.2.0（2026-12-09）
+
+- **新增測試版「射精液體效果（黏稠拉絲＋重力下落）」**（`src/ejaculation_liquid.h`、`src/ejaculation_liquid_runtime.inc`、`src/overlay_panel.h`、`src/overlay_panel.cpp`、`src/diagnostic.cpp`、`ui/index.html`）：
+  - **即時追蹤陰莖前端射出**：自動對齊 Ryu 外型（含網格變形與骨盆動畫）的陰莖前端世界座標與朝向（未裝備時自動退回骨盆前方），按下按鈕即連續脈動射出 4 波液體。
+  - **3D 黏稠拉絲物理與重力下落**：以彈黏性鏈節模擬主液柱前端厚滴、中段隨距離拉細的黏稠拉絲、尾端短暫黏附拉扯後斷裂下墜，以及射後垂掛於前端緩慢拉長滴落的殘留拉絲，並支援落地貼地漸隱。
+  - **高光半透明即時渲染與測試按鈕**：透過 32-bit 逐像素 Alpha 疊層以 60 FPS 呈現乳白半透明與濕潤反光高光（並跟隨自由相機 3D 視角投影）；測試按鈕「測試射精效果（黏稠拉絲）」置於「外部模型調整」頁面下方。
+- 通過 `4.2.0` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。實機液體發射位置、拉絲粗細與光澤效果待遊戲內上機測試微調。
+- 4.1.2 回退檔位於 `artifacts/rollback/4.1.2`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.1.2（2026-12-09）
+
+- 修正自由相機於遊戲視窗失去焦點（Alt-Tab／切到其他視窗）時自動關閉的問題，並將「啟用角色動畫互用」改為預設勾選（`src/free_camera_runtime.inc`、`src/diagnostic.cpp`、`src/overlay_panel.h`、`ui/index.html`、`src/runtime_simulation_tests.cpp`）：
+  - **切換視窗保留自由視角原角度**：視窗失焦時僅清除按鍵與滑鼠殘餘輸入、維持自由相機啟用並鎖定原本位置與角度，切回遊戲視窗後無需重開即可從原角度繼續操作。
+  - **預設啟用角色動畫互用**：將 `partnerAnimationReuse` 預設改為 `true`（同步升級 `ui_schema = 19` 與網頁／懸浮面板預設勾選狀態），讓匯入與配對動畫預設可套用到所有相容角色。
+- 通過 `4.1.2` Release 編譯、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`。
+- 4.1.1 回退檔位於 `artifacts/rollback/4.1.1`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
 ## 4.1.1（2026-12-09）
 
 - 修復 GitHub Release 自動打包漏掉 `native/windows-x64/openxr_loader.dll` 導致下載 Release 壓縮包的玩家勾選 VR 模式直接顯示「起動失敗」的問題（`.gitignore`、`.github/scripts/package.py`、`src/launcher_window.inc`）：

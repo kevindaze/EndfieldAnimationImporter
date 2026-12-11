@@ -865,3 +865,20 @@ VR 渲染倍率	VR Render Scale	VR レンダリング倍率
 同步成對立體（交替眼）	Paired Alternate Eye	同期ペア交互アイ
 ☑ 雙眼上下翻轉 (D3D11 RT)	☑ Dual-Eye Flip Y (D3D11 RT)	☑ 両眼上下反転 (D3D11 RT)
 ☐ 雙眼上下翻轉 (D3D11 RT)	☐ Dual-Eye Flip Y (D3D11 RT)	☐ 両眼上下反転 (D3D11 RT)
+表情進階設置	Adv. Expressions	表情詳細設定
+高潮設定	Climax Settings	絶頂設定
+高潮表情連動	Climax Expression Link	絶頂表情連動
+高潮聲音連動	Climax Audio Link	絶頂音声連動
+射精音效音量（%）	Ejaculation SFX Volume (%)	射精SE音量（%）
+高潮射精連動	Climax Ejaculation Link	絶頂射精連動
+測試射精效果（黏稠拉絲）	Test Ejaculation Effect	射精エフェクトをテスト
+主控顯示模式：	Controlled Visibility: 	操作キャラ表示モード：
+主控全部顯示	Show Full Controlled	操作キャラをすべて表示
+主控頭部隱藏	Hide Controlled Head	操作キャラの頭部を非表示
+主控僅陰莖顯示	Show Penis Only	陰茎のみ表示
+主控不顯示	Hide Controlled	操作キャラを非表示
+未偵測到 Ryu 或 endmin dih out 陰莖模型	No Ryu or endmin dih out penis mod detected	Ryu または endmin dih out の陰茎モデルが見つかりません
+互動與高潮設定	Interaction & Climax	インタラクション・絶頂設定
+表情高潮連動	Expression Climax Link	表情絶頂連動
+互動聲音連動	Interaction Audio Link	インタラクション音声連動
+聲音連動開關	Enable Audio Link	音声連動スイッチ

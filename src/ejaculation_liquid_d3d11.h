@@ -25,6 +25,24 @@ struct RenderStats {
  uint32_t lastIndices = 0;
 };
 
+struct DrawSkipRule {
+ uint32_t indexCount = 0;
+ uint32_t startIndex = 0;
+ int32_t baseVertex = 0;
+ uint32_t ibByteWidth = 0;        // 0 = match any IB; >0 = require IB.ByteWidth >= ibByteWidth
+ uint32_t excludeIbByteWidth = 0; // non-zero = never skip when IB.ByteWidth == this
+ bool matchBaseVertex = false;
+};
+
+struct DrawSkipStats {
+ uint64_t skipped = 0;
+ uint64_t nearMiss = 0;
+ uint32_t lastIdxCount = 0;
+ uint32_t lastStartIdx = 0;
+ int32_t lastBaseVert = 0;
+ uint32_t lastIbWidth = 0;
+};
+
 // Exact column-major Unity -> D3D11 GPU ViewProjection matrix builder (Reverse-Z & RenderTexture Y-Flip).
 inline EaiVr::UnityMatrix4x4 BuildGpuViewProj(const EaiVr::UnityMatrix4x4& view,
                                               const EaiVr::UnityMatrix4x4& proj,
@@ -63,6 +81,9 @@ inline void PublishFrame(const EjaculationLiquid::FluidMeshData&, const CameraSn
 inline void ClearFrame() {}
 inline RenderStats GetStats() { return {}; }
 inline bool VerifyCompileShaders(std::string&) { return true; }
+inline void SetDrawSkipRules(const std::vector<DrawSkipRule>&) {}
+inline void ClearDrawSkipRules() {}
+inline DrawSkipStats GetDrawSkipStats() { return {}; }
 #else
 bool Initialize(const BE_ThirdPartyHostV1* host, const char* moduleId);
 void Shutdown();
@@ -87,6 +108,11 @@ RenderStats GetStats();
 
 // Standalone HLSL compiler verification helper for unit tests.
 bool VerifyCompileShaders(std::string& outError);
+
+// Optional downstream D3D11 DrawIndexed skip filter (e.g. Penis-Only visibility mode).
+void SetDrawSkipRules(const std::vector<DrawSkipRule>& rules);
+void ClearDrawSkipRules();
+DrawSkipStats GetDrawSkipStats();
 #endif
 
 } // namespace EaiLiquidD3D

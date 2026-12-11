@@ -170,9 +170,10 @@ struct InteractionAudio {
 std::filesystem::path VoiceClip(const wchar_t* name){
  return std::filesystem::path(soundSettings.voice==2?L"deep":L"light")/name;
 }
-bool PlayPelvicAudio(){return interactionAudio.Play(0,L"papaAudio.wav",soundSettings.impact,false);}
+bool PlayPelvicAudio(){if(!soundSettings.soundLink)return false;return interactionAudio.Play(0,L"papaAudio.wav",soundSettings.impact,false);}
 void StopPelvicAudio(){interactionAudio.Clear();}
 void UpdateMouthAudio(bool touching){
+ if(!soundSettings.soundLink)touching=false;
  mouthContact.loopRequested=touching;
  if(touching){
   mouthContact.loopPlaying=interactionAudio.Play(1,L"mouthAudio.wav",soundSettings.wet,true);
@@ -183,6 +184,11 @@ void UpdateMouthAudio(bool touching){
  }
 }
 void UpdateInteractionVoice(bool playing,bool burst){
+ if(!soundSettings.soundLink){
+  interactionAudio.Stop(3);interactionAudio.Stop(4);interactionAudio.Stop(5);
+  interactionAudio.burst=playing&&burst;
+  return;
+ }
  const auto now=GetTickCount64();
  const bool voiceOn=soundSettings.voice&&soundSettings.voiceVolume>0;
  const bool autoMoan=soundSettings.autoClimaxNoInsert&&mouthContact.target!=MouthContact::Attachment::Mouth;

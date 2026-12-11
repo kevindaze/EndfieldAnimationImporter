@@ -63,6 +63,7 @@ struct LiquidRuntimeState {
  bool d3dDrawLogged = false;
  uint32_t d3dWaitFrames = 0;
  EjaculationLiquid::FluidMeshData fluidMesh;
+ std::vector<const EjaculationLiquid::Simulation*> extraSims;
 } liquidState;
 
 void ClearLiquidOriginCache() {
@@ -764,10 +765,14 @@ bool UpdateLiquid3DPool() {
  return true;
 }
 
-bool ResolveLiquidOrigin(PoseMath::Vector3& outTip, PoseMath::Vector3& outDir, float& outFloorY) {
- auto entity = Call(Main);
- auto model = entity ? Call(Model, entity) : nullptr;
- auto go = model ? Call(ModelGo, model) : nullptr;
+bool ResolveLiquidOrigin(PoseMath::Vector3& outTip, PoseMath::Vector3& outDir, float& outFloorY,
+                         float* outShaftScale = nullptr) {
+ void* go = Living(groupMainModel) ? groupMainModel : nullptr;
+ if (!go) {
+  auto entity = Call(Main);
+  auto model = entity ? Call(Model, entity) : nullptr;
+  go = model ? Call(ModelGo, model) : nullptr;
+ }
  auto root = go ? Call(GoTransform, go) : nullptr;
  if (!Living(go) || !Living(root)) {
   ClearLiquidOriginCache();
@@ -822,7 +827,9 @@ bool ResolveLiquidOrigin(PoseMath::Vector3& outTip, PoseMath::Vector3& outDir, f
    }
    if (!rootMesh) rootMesh = mesh;
    if (mesh) {
-    liquidState.sim.shaftRadiusScale = std::clamp((mesh->values[6] + mesh->values[8]) * 0.5f, 0.25f, 3.0f);
+    const float sc = std::clamp((mesh->values[6] + mesh->values[8]) * 0.5f, 0.25f, 3.0f);
+    if (outShaftScale) *outShaftScale = sc;
+    else liquidState.sim.shaftRadiusScale = sc;
    }
    auto bufferWorld = [&](PoseMath::Vector3 a) {
     return MouthTransformPoint(pelvisWorld, MouthTransformPoint(liquidState.tipInverseBind, a));
@@ -926,10 +933,11 @@ void CollectPartnerBodyColliders(std::vector<EjaculationLiquid::BodyCollider>& o
 }
 
 EjaculationLiquid::EmitMode DetectCurrentEmitMode(PoseMath::Vector3& outA, PoseMath::Vector3& outB,
-                                                  PoseMath::Vector3& outDir, float& outFloorY, bool& hasOrigin) {
+                                                  PoseMath::Vector3& outDir, float& outFloorY, bool& hasOrigin,
+                                                  float* outShaftScale = nullptr) {
  PoseMath::Vector3 tip{}, tipDir{};
  float floorY = liquidState.lastFloorY;
- if (ResolveLiquidOrigin(tip, tipDir, floorY)) {
+ if (ResolveLiquidOrigin(tip, tipDir, floorY, outShaftScale)) {
   outFloorY = floorY;
   hasOrigin = true;
  }
@@ -972,6 +980,46 @@ void TriggerEjaculationBurst(const char* source) {
  const char* modeLabel = (mode == EjaculationLiquid::EmitMode::PelvisOoze) ? "PelvisOoze" :
                          (mode == EjaculationLiquid::EmitMode::MouthOoze)  ? "MouthOoze" : "ExternalShoot";
  Log(std::string("[Liquid] Ejaculation burst triggered (source=") + source + ", mode=" + modeLabel + ")");
+}
+
+void StepExtraLiquidSim(EjaculationLiquid::Simulation& sim,
+                        PoseMath::Vector3& lastA, PoseMath::Vector3& lastB,
+                        PoseMath::Vector3& lastDir, float& lastFloorY, bool& hasOrigin,
+                        bool triggerBurst, const char* source, float dt) {
+ if (triggerBurst) {
+  float shaftSc = sim.shaftRadiusScale;
+  PoseMath::Vector3 posA = lastA, posB = lastB, dir = lastDir;
+  float floorY = lastFloorY;
+  bool liveHas = hasOrigin;
+  const auto mode = DetectCurrentEmitMode(posA, posB, dir, floorY, liveHas, &shaftSc);
+  sim.shaftRadiusScale = shaftSc;
+  if (liveHas) {
+   lastA = posA; lastB = posB; lastDir = dir; lastFloorY = floorY; hasOrigin = true;
+  }
+  sim.Trigger(mode);
+  const char* modeLabel = (mode == EjaculationLiquid::EmitMode::PelvisOoze) ? "PelvisOoze" :
+                          (mode == EjaculationLiquid::EmitMode::MouthOoze)  ? "MouthOoze" : "ExternalShoot";
+  Log(std::string("[Liquid] Ejaculation burst triggered (source=") + source + ", mode=" + modeLabel + ")");
+ }
+ if (!sim.Active()) return;
+ float shaftSc = sim.shaftRadiusScale;
+ PoseMath::Vector3 posA = lastA, posB = lastB, dir = lastDir;
+ float floorY = lastFloorY;
+ bool liveHas = hasOrigin;
+ const auto liveMode = DetectCurrentEmitMode(posA, posB, dir, floorY, liveHas, &shaftSc);
+ sim.shaftRadiusScale = shaftSc;
+ if (liveHas) {
+  if (sim.mode == liveMode || liveMode == EjaculationLiquid::EmitMode::ExternalShoot) {
+   lastA = posA; lastB = posB; lastDir = dir; lastFloorY = floorY; hasOrigin = true;
+  } else {
+   lastFloorY = floorY;
+  }
+ }
+ if (!hasOrigin) return;
+ std::vector<EjaculationLiquid::BodyCollider> colliders;
+ CollectPartnerBodyColliders(colliders);
+ sim.Step(dt, lastA, lastB, lastDir, lastFloorY, colliders);
+ liquidState.extraSims.push_back(&sim);
 }
 
 void ReleaseLiquidD3DMarker() {
@@ -1230,7 +1278,33 @@ bool UpdateLiquidD3DCustom() {
 
  PoseMath::Vector3 center{};
  float radius = 1.0f;
- liquidState.sim.BuildSmoothFluidMesh(liquidState.fluidMesh, center, radius);
+ liquidState.fluidMesh.Clear();
+ PoseMath::Vector3 bbMin{1e9f, 1e9f, 1e9f}, bbMax{-1e9f, -1e9f, -1e9f};
+ bool anyBounds = false;
+ auto appendSim = [&](const EjaculationLiquid::Simulation& sim) {
+  if (!sim.Active()) return;
+  EjaculationLiquid::FluidMeshData tmp;
+  PoseMath::Vector3 c{};
+  float r = 0.f;
+  sim.BuildSmoothFluidMesh(tmp, c, r);
+  if (tmp.Empty()) return;
+  const uint32_t baseV = static_cast<uint32_t>(liquidState.fluidMesh.verts.size());
+  liquidState.fluidMesh.verts.insert(liquidState.fluidMesh.verts.end(), tmp.verts.begin(), tmp.verts.end());
+  liquidState.fluidMesh.indices.reserve(liquidState.fluidMesh.indices.size() + tmp.indices.size());
+  for (uint32_t idx : tmp.indices) liquidState.fluidMesh.indices.push_back(baseV + idx);
+  bbMin.x = std::min(bbMin.x, c.x - r); bbMin.y = std::min(bbMin.y, c.y - r); bbMin.z = std::min(bbMin.z, c.z - r);
+  bbMax.x = std::max(bbMax.x, c.x + r); bbMax.y = std::max(bbMax.y, c.y + r); bbMax.z = std::max(bbMax.z, c.z + r);
+  anyBounds = true;
+ };
+ appendSim(liquidState.sim);
+ for (const auto* extra : liquidState.extraSims) {
+  if (extra) appendSim(*extra);
+ }
+ if (anyBounds) {
+  center = {(bbMin.x + bbMax.x) * 0.5f, (bbMin.y + bbMax.y) * 0.5f, (bbMin.z + bbMax.z) * 0.5f};
+  const float dx = bbMax.x - bbMin.x, dy = bbMax.y - bbMin.y, dz = bbMax.z - bbMin.z;
+  radius = std::max(0.5f, 0.5f * std::sqrt(dx * dx + dy * dy + dz * dz));
+ }
  if (liquidState.fluidMesh.Empty()) {
   SetD3DMarkerActive(false);
   EaiLiquidD3D::ClearFrame();
@@ -1260,7 +1334,7 @@ bool UpdateLiquidD3DCustom() {
  // Place the single marker at the fluid cloud center (VFXAdvance has _ZWrite=0, so generous scale prevents frustum culling;
  // if LitForward retry is used, keep it compact so DepthOnly/ShadowCaster never occludes the scene).
  WriteValue(SetPosition, liquidState.d3dMarkerTr, center);
- const float s = liquidState.d3dTriedLitRetry ? 0.08f : std::clamp(radius * 2.4f, 1.2f, 14.0f);
+ const float s = liquidState.d3dTriedLitRetry ? 0.08f : std::clamp(radius * 2.4f, 1.2f, 36.0f);
  PoseMath::Vector3 sc{s, s, s};
  WriteValue(SetLocalScale, liquidState.d3dMarkerTr, sc);
  SetD3DMarkerActive(true);
@@ -1312,7 +1386,9 @@ void PumpEjaculationLiquid(float dt) {
  if (liquidState.triggerPending.exchange(false)) {
   TriggerEjaculationBurst("test_button");
  }
- if (!liquidState.sim.Active()) {
+ const bool mainActive = liquidState.sim.Active();
+ const bool anyGroupActive = !liquidState.extraSims.empty();
+ if (!mainActive && !anyGroupActive) {
   if (liquidState.d3dMarkerReady) {
    SetD3DMarkerActive(false);
    EaiLiquidD3D::ClearFrame();
@@ -1324,29 +1400,31 @@ void PumpEjaculationLiquid(float dt) {
   }
   return;
  }
- PoseMath::Vector3 posA = liquidState.lastTipPos;
- PoseMath::Vector3 posB = liquidState.lastOriginB;
- PoseMath::Vector3 dir = liquidState.lastTipDir;
- float floorY = liquidState.lastFloorY;
- bool hasOrigin = liquidState.hasOrigin;
- const auto liveMode = DetectCurrentEmitMode(posA, posB, dir, floorY, hasOrigin);
- // If the burst was triggered in an ooze mode and the anchor is still live, keep tracking that orifice/mouth;
- // if we are in ExternalShoot, keep tracking the live penis tip.
- if (hasOrigin) {
-  if (liquidState.sim.mode == liveMode || liveMode == EjaculationLiquid::EmitMode::ExternalShoot) {
-   liquidState.lastTipPos = posA;
-   liquidState.lastOriginB = posB;
-   liquidState.lastTipDir = dir;
-   liquidState.lastFloorY = floorY;
-   liquidState.hasOrigin = true;
-  } else {
-   liquidState.lastFloorY = floorY;
+ if (mainActive) {
+  PoseMath::Vector3 posA = liquidState.lastTipPos;
+  PoseMath::Vector3 posB = liquidState.lastOriginB;
+  PoseMath::Vector3 dir = liquidState.lastTipDir;
+  float floorY = liquidState.lastFloorY;
+  bool hasOrigin = liquidState.hasOrigin;
+  const auto liveMode = DetectCurrentEmitMode(posA, posB, dir, floorY, hasOrigin);
+  // If the burst was triggered in an ooze mode and the anchor is still live, keep tracking that orifice/mouth;
+  // if we are in ExternalShoot, keep tracking the live penis tip.
+  if (hasOrigin) {
+   if (liquidState.sim.mode == liveMode || liveMode == EjaculationLiquid::EmitMode::ExternalShoot) {
+    liquidState.lastTipPos = posA;
+    liquidState.lastOriginB = posB;
+    liquidState.lastTipDir = dir;
+    liquidState.lastFloorY = floorY;
+    liquidState.hasOrigin = true;
+   } else {
+    liquidState.lastFloorY = floorY;
+   }
+  }
+  if (liquidState.hasOrigin) {
+   CollectPartnerBodyColliders(liquidState.bodyColliders);
+   liquidState.sim.Step(dt, liquidState.lastTipPos, liquidState.lastOriginB, liquidState.lastTipDir, liquidState.lastFloorY, liquidState.bodyColliders);
   }
  }
- if (!liquidState.hasOrigin) return;
-
- CollectPartnerBodyColliders(liquidState.bodyColliders);
- liquidState.sim.Step(dt, liquidState.lastTipPos, liquidState.lastOriginB, liquidState.lastTipDir, liquidState.lastFloorY, liquidState.bodyColliders);
 
  // Primary path: Custom D3D11 HLSL anime translucent glossy smooth-mesh renderer (inside Endfield Forward pass!)
  if (UpdateLiquidD3DCustom()) {

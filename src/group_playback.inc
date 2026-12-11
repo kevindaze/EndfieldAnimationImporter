@@ -14,7 +14,11 @@ struct GroupPair {
  Grip::Settings smoothedGrip;
  std::string clip,mainClip;
  int slot=-1;
- bool calibration=false,removeRequested=false;
+ bool calibration=false,removeRequested=false,prevClimaxBurst=false;
+ EjaculationLiquid::Simulation liquidSim;
+ PoseMath::Vector3 liquidOriginA{},liquidOriginB{},liquidDir{0.f,0.25f,1.f};
+ float liquidFloorY=0.f;
+ bool liquidHasOrigin=false;
 };
 std::vector<std::unique_ptr<GroupPair>> groupPairs;
 std::set<uint64_t> groupPassthroughSlots;
@@ -210,6 +214,7 @@ void PumpGroupPairs(float dt){
   }
   groupPassthroughSlots.clear();
  };
+ liquidState.extraSims.clear();
  if(groupPairs.empty()){clearPassthrough();return;}
  auto entity=Call(Main);auto model=entity?Call(Model,entity):nullptr;auto owner=model?Call(ModelGo,model):nullptr;
  for(size_t n=groupPairs.size();n>0;--n){
@@ -228,7 +233,14 @@ void PumpGroupPairs(float dt){
     if(pose.pins){
      ApplyBoneLayer();
      remove=!ApplySupport()||!ApplySupport(0)||(pose.support.mode!="none"&&!ApplyManagerMotion(0,1));
-     if(!remove){PumpMouth(dt);PumpAhegao(dt);PumpBreast(dt);UpdateInteractionVoice(pose.mode==Mode::Custom,ahegao.weights.burstLeft>0.f);}
+     if(!remove){
+      PumpMouth(dt);PumpAhegao(dt);PumpBreast(dt);
+      const bool grpBurst=(pose.mode==Mode::Custom)&&(ahegao.weights.burstLeft>0.f);
+      UpdateInteractionVoice(pose.mode==Mode::Custom,grpBurst);
+      const bool triggerLiquid=g.prevClimaxBurst&&!grpBurst&&soundSettings.climaxLiquidLink;
+      StepExtraLiquidSim(g.liquidSim,g.liquidOriginA,g.liquidOriginB,g.liquidDir,g.liquidFloorY,g.liquidHasOrigin,triggerLiquid,"group_climax_end",dt);
+      g.prevClimaxBurst=grpBurst;
+     }
     }else remove=true;
    }
   }

@@ -47,10 +47,14 @@ inline void PublishLiveFile(const std::filesystem::path& temp,const std::filesys
 }
 
 class LiveBuffers {
+ struct PendingJob {
+  EfmiBridge::Scan scan;
+  bool saveSettings = true;
+ };
  std::mutex mutex;
  std::condition_variable changed;
  std::jthread worker;
- std::optional<EfmiBridge::Scan> pending;
+ std::optional<PendingJob> pending;
  std::string error;
  size_t revision=0;
  bool writing=false;
@@ -60,8 +64,10 @@ class LiveBuffers {
   while(!stop.stop_requested()){
    changed.wait(lock,[&]{return stop.stop_requested()||pending.has_value();});
    if(stop.stop_requested())break;
-   auto scan=std::move(*pending);
+   auto job=std::move(*pending);
    pending.reset();
+   auto& scan=job.scan;
+   const bool saveSettings=job.saveSettings;
    writing=true;
    const auto current=revision;
    lock.unlock();
@@ -87,7 +93,7 @@ class LiveBuffers {
     lock.lock();
     if(current==revision&&!stop.stop_requested()){
      for(auto& [temp,path]:staged)PublishLiveFile(temp,path);
-     if(!buffers.empty())SaveLiveSettings(scan);
+     if(saveSettings&&!buffers.empty())SaveLiveSettings(scan);
      error.clear();
     }
    }catch(const std::exception& e){
@@ -141,9 +147,9 @@ public:
   Clear();
  }
 
- void Queue(const EfmiBridge::Scan& scan){
+ void Queue(const EfmiBridge::Scan& scan,bool saveSettings=true){
   std::lock_guard lock(mutex);
-  pending=scan;
+  pending=PendingJob{scan,saveSettings};
   if(!worker.joinable())worker=std::jthread([this](std::stop_token stop){Run(stop);});
   changed.notify_all();
  }

@@ -521,11 +521,17 @@ struct Simulation {
     for (size_t i = 0; i < nCount; ++i) {
      auto& n = s.nodes[i];
      if (n.pinnedToTip && tetherActive) {
-      n.pos = {
+      const PoseMath::Vector3 targetPos{
        anchorPos.x + s.tetherOffset.x,
        anchorPos.y + s.tetherOffset.y,
        anchorPos.z + s.tetherOffset.z
       };
+      const float tdx = targetPos.x - n.pos.x;
+      const float tdy = targetPos.y - n.pos.y;
+      const float tdz = targetPos.z - n.pos.z;
+      if (tdx * tdx + tdy * tdy + tdz * tdz < 0.30f * 0.30f) {
+       n.pos = targetPos;
+      }
       n.vel = {};
       continue;
      }

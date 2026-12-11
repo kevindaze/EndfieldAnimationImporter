@@ -1,3 +1,51 @@
+## 4.6.3（2026-12-11）
+
+- 修正群P模式分身達到高潮時誤由本尊射精的問題，改為 **每個群P分身擁有獨立的 3D 射精與溢出模擬實例**（`src/ejaculation_liquid_runtime.inc`、`src/group_playback.inc`、`src/diagnostic.cpp`）：
+  - 每個 `GroupPair` 持有獨立的 `EjaculationLiquid::Simulation` 與發射起點／地面高度，分身於各自高潮結束時從**該分身自己的龜頭／穴口／嘴角**噴射或溢出，並與該組配角身體碰撞貼附，不再觸發或拉扯本尊。
+  - 合併本尊與所有活躍群P分身的流體網格於同一次 D3D11 自訂 HLSL 繪製中渲染，並擴大視錐標記範圍（最大 `36m`）避免多組分散時被裁切。
+  - 同步重編更新 `EAI.Launcher.exe` 至 `4.6.3`。
+- 通過 `4.6.3` Release 編譯（`Endfield.Interaction.dll`、`EAI.Launcher.exe`）、`ejaculation_liquid_tests`、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.6.2 回退檔位於 `artifacts/rollback/4.6.2`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.6.2（2026-12-11）
+
+- 徹底修正「主控僅陰莖顯示」在 Ryu 模型上未隱藏身體的問題，並新增 **群P模式 3D 射精／溢出液體連動**（`src/external_mesh.h`、`src/live_external_mesh.h`、`src/controlled_visibility_runtime.inc`、`src/ejaculation_liquid.h`、`src/ejaculation_liquid_runtime.inc`、`src/group_playback.inc`、`src/diagnostic.cpp`）：
+  - **Ryu 即時零縮放隱藏非陰莖子網格**：改由 `ExternalMesh::LiveBuffers` 於暫存副本中將 Ryu 非陰莖／睪丸子網格（`Mat00`～`Mat05`、`Mat08`，與 `Mat06_07` 零共用頂點）即時設為全 0 縮放並寫入 `.eai-live-buffer`（不覆蓋使用者的 `eai-live.json` 設定檔），同時若吸附跟隨啟用中則同步重載即時緩衝；切回其他模式或關閉時自動還原原模型。
+  - **群P模式射精液體支援**：`GroupPair` 追蹤各自高潮爆發結束時機並於各自 `GroupScope` 內觸發 `TriggerEjaculationBurst`，`ResolveLiquidOrigin` 優先使用 `groupMainModel` 精準綁定該組分身的龜頭與穴口／嘴角位置，並於 `ejaculation_liquid.h` 加上 30cm 牽絲距離保護避免跨組拉扯。
+  - 同步重編更新 `EAI.Launcher.exe` 至 `4.6.2`。
+- 通過 `4.6.2` Release 編譯（`Endfield.Interaction.dll`、`EAI.Launcher.exe`）、`ejaculation_liquid_tests`、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.6.1 回退檔位於 `artifacts/rollback/4.6.1`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.6.1（2026-12-11）
+
+- 調整「互動與高潮設定」介面命名、新增全域「聲音連動開關」，並修正「主控僅陰莖顯示」D3D11 過濾條件（`src/ejaculation_liquid_d3d11.h`、`src/ejaculation_liquid_d3d11.cpp`、`src/controlled_visibility_runtime.inc`、`src/mouth_contact_runtime.inc`、`src/diagnostic.cpp`、`src/overlay_panel.h`、`src/overlay_panel.cpp`、`ui/index.html`、`ui/translations.tsv`）：
+  - **介面更名與聲音總開關**：`高潮設定` 更名為 `互動與高潮設定`；`互動高潮自動連動` 更名為 `表情高潮連動`；`高潮聲音連動` 更名為 `互動聲音連動` 並於最上方新增持久保存的 `聲音連動開關`（關閉時立即靜音並停止所有互動人聲、啪啪聲、口交水聲與射精音效）。
+  - **修正「主控僅陰莖顯示」未跳過身體子網格問題**：放寬 `ShouldSkipDraw` 對 `IB.ByteWidth`（改為 `>=` 以相容 16-byte 對齊或 R32 緩衝）與 `BaseVertexLocation` 的比對條件，並加入一次性診斷統計日誌（`[ControlledVis] PenisOnly stats`）。
+  - 補齊中／英／日語翻譯並同步重編更新 `EAI.Launcher.exe` 至 `4.6.1`。
+- 通過 `4.6.1` Release 編譯（`Endfield.Interaction.dll`、`EAI.Launcher.exe`）、`ejaculation_liquid_tests`、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.6.0 回退檔位於 `artifacts/rollback/4.6.0`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.6.0（2026-12-11）
+
+- 於「外部模型調整」新增 **「主控顯示模式」下拉式選單**（遊戲內懸浮面板與網頁介面同步，即時生效無須重載 EFMI）（`src/controlled_visibility_runtime.inc`、`src/ejaculation_liquid_d3d11.h`、`src/ejaculation_liquid_d3d11.cpp`、`src/diagnostic.cpp`、`src/overlay_panel.h`、`src/overlay_panel.cpp`、`ui/index.html`、`ui/translations.tsv`）：
+  - **主控全部顯示**：完整顯示主控角色模型。
+  - **主控頭部隱藏**：每幀縮放 `Bip001_Head` 隱藏主控頭部並與 VR 第一人稱模式協調還原。
+  - **主控僅陰莖顯示**：透過下游 `System32\d3d11.dll` `DrawIndexed`／`DrawIndexedInstanced` 條件過濾（核對索引範圍與 `IB.ByteWidth`），在不影響 EFMI 空間辨識的前提下精準跳過非陰莖／睪丸子網格，完整保留 Ryu（`Mat06_07`／`Mat06`+`Mat07`）與 `endmin dih out`（`Component 9 / dih`、`weap`）的陰莖與睪丸渲染、貼圖、陰影與彎曲縮放。
+  - **主控不顯示**：停用主控全部 `UnityEngine.Renderer`（保持 `Bip001` 骨架持續運作，互動動畫、吸附與射精液體不受影響），切回其他模式或換角時自動還原。
+  - 補齊中／英／日語翻譯並同步重編更新 `EAI.Launcher.exe` 至 `4.6.0`。
+- 通過 `4.6.0` Release 編譯（`Endfield.Interaction.dll`、`EAI.Launcher.exe`）、`ejaculation_liquid_tests`、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.5.4 回退檔位於 `artifacts/rollback/4.5.4`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
+## 4.5.4（2026-12-11）
+
+- 重整遊戲內懸浮面板與網頁介面之「高潮設定」與「表情進階設置」分頁與子選單結構（`src/overlay_panel.cpp`、`ui/index.html`、`ui/translations.tsv`、`src/language_catalog.h`、`ui/language-catalog.js`）：
+  - **分頁更名與換位**：「聲音設定」更名為「高潮設定」並移至右上第四格；「表情設定」更名為「表情進階設置」並移至左下第一格。
+  - **高潮設定分頁整合**：第一排為「免插入自動累積高潮」；其下依序歸類「高潮表情連動」（原「互動連動與重置」自表情分頁移入）、「高潮聲音連動」（依序為人聲選單、人聲音量、啪啪聲音量、口交水聲音量、射精音效音量［原高潮音效音量］）、「高潮射精連動」（「高潮射精連動」開關與自外部模型頁面移入的「測試射精效果（黏稠拉絲）」按鈕）。
+  - **外部模型調整精簡**：將「重新掃描」直接併入「外部模型調整」區塊，移除獨立的「模組掃描」折疊選單。
+  - 補齊新介面文字的英日語翻譯並同步重編更新 `EAI.Launcher.exe` 至 `4.5.4`。
+- 通過 `4.5.4` Release 編譯（`Endfield.Interaction.dll`、`EAI.Launcher.exe`）、`ejaculation_liquid_tests`、`vr_math_tests`、`breast_physics_tests`、`panel_layout_tests`、`language_tests`、`eml_connection_tests` 與部署檔案 SHA-256 核對；暫存建置目錄已移至 `artifacts/trash/`（尚未於遊戲實機驗證）。
+- 4.5.3 回退檔位於 `artifacts/rollback/4.5.3`（排除 `mod/`、快取、個人工作台設定與日誌）。
+
 ## 4.5.3（2026-12-11）
 
 - 於「聲音」分頁（遊戲內懸浮面板與網頁介面）新增 **「高潮結束自動射精連動」開關**（`src/diagnostic.cpp`、`src/ejaculation_liquid_runtime.inc`、`src/overlay_panel.h`、`src/overlay_panel.cpp`、`ui/index.html`）：

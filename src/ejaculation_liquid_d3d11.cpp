@@ -206,6 +206,16 @@ struct State {
  std::atomic<bool> lastFlipY{true};
  std::atomic<uint32_t> lastVerts{0};
  std::atomic<uint32_t> lastIndices{0};
+
+ std::atomic_bool drawSkipActive{false};
+ std::mutex drawSkipMutex;
+ std::vector<DrawSkipRule> drawSkipRules;
+ std::atomic<uint64_t> drawSkippedCount{0};
+ std::atomic<uint64_t> drawNearMissCount{0};
+ std::atomic<uint32_t> drawLastIdxCount{0};
+ std::atomic<uint32_t> drawLastStartIdx{0};
+ std::atomic<int32_t> drawLastBaseVert{0};
+ std::atomic<uint32_t> drawLastIbWidth{0};
 } g;
 
 D3DCompileFn LoadD3DCompile() {
@@ -638,11 +648,68 @@ void RenderCustomLiquid(ID3D11DeviceContext* ctx, DrawIndexedFn realDrawIndexed)
  if (origRs) origRs->Release();
 }
 
+bool ShouldSkipDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT startIndex, INT baseVert) {
+ if (!ctx || !g.drawSkipActive.load(std::memory_order_acquire)) return false;
+ DrawSkipRule matched{};
+ bool found = false;
+ bool countOnlyMatch = false;
+ {
+  std::lock_guard lock(g.drawSkipMutex);
+  for (const auto& rule : g.drawSkipRules) {
+   if (rule.indexCount == indexCount) {
+    if (rule.startIndex == startIndex && (!rule.matchBaseVertex || rule.baseVertex == baseVert)) {
+     matched = rule;
+     found = true;
+     break;
+    }
+    countOnlyMatch = true;
+   }
+  }
+ }
+ if (!found) {
+  if (countOnlyMatch && g.drawNearMissCount.load(std::memory_order_relaxed) < 64) {
+   g.drawNearMissCount.fetch_add(1, std::memory_order_relaxed);
+   g.drawLastIdxCount.store(indexCount, std::memory_order_relaxed);
+   g.drawLastStartIdx.store(startIndex, std::memory_order_relaxed);
+   g.drawLastBaseVert.store(baseVert, std::memory_order_relaxed);
+  }
+  return false;
+ }
+ if (matched.ibByteWidth == 0 && matched.excludeIbByteWidth == 0) {
+  g.drawSkippedCount.fetch_add(1, std::memory_order_relaxed);
+  return true;
+ }
+ ID3D11Buffer* ib = nullptr;
+ DXGI_FORMAT fmt = DXGI_FORMAT_UNKNOWN;
+ UINT offset = 0;
+ ctx->IAGetIndexBuffer(&ib, &fmt, &offset);
+ uint32_t actualWidth = 0;
+ if (ib) {
+  D3D11_BUFFER_DESC desc{};
+  ib->GetDesc(&desc);
+  actualWidth = desc.ByteWidth;
+  ib->Release();
+ }
+ if (matched.excludeIbByteWidth != 0 && actualWidth == matched.excludeIbByteWidth) return false;
+ if (matched.ibByteWidth != 0 && actualWidth < matched.ibByteWidth) {
+  g.drawNearMissCount.fetch_add(1, std::memory_order_relaxed);
+  g.drawLastIdxCount.store(indexCount, std::memory_order_relaxed);
+  g.drawLastStartIdx.store(startIndex, std::memory_order_relaxed);
+  g.drawLastBaseVert.store(baseVert, std::memory_order_relaxed);
+  g.drawLastIbWidth.store(actualWidth, std::memory_order_relaxed);
+  return false;
+ }
+ g.drawSkippedCount.fetch_add(1, std::memory_order_relaxed);
+ g.drawLastIbWidth.store(actualWidth, std::memory_order_relaxed);
+ return true;
+}
+
 void STDMETHODCALLTYPE DrawIndexedImmDetour(ID3D11DeviceContext* ctx, UINT indexCount, UINT startIndex, INT baseVert) {
  if (ctx && MatchesMarkerDraw(ctx, indexCount)) {
   RenderCustomLiquid(ctx, g.origDrawImm);
   return;
  }
+ if (ShouldSkipDraw(ctx, indexCount, startIndex, baseVert)) return;
  if (g.origDrawImm) g.origDrawImm(ctx, indexCount, startIndex, baseVert);
 }
 
@@ -651,6 +718,7 @@ void STDMETHODCALLTYPE DrawIndexedDefDetour(ID3D11DeviceContext* ctx, UINT index
   RenderCustomLiquid(ctx, g.origDrawDef);
   return;
  }
+ if (ShouldSkipDraw(ctx, indexCount, startIndex, baseVert)) return;
  if (g.origDrawDef) g.origDrawDef(ctx, indexCount, startIndex, baseVert);
 }
 
@@ -662,6 +730,7 @@ void STDMETHODCALLTYPE DrawIndexedInstImmDetour(ID3D11DeviceContext* ctx, UINT i
   if (fn) RenderCustomLiquid(ctx, fn);
   return;
  }
+ if (ShouldSkipDraw(ctx, indexCountPerInst, startIndex, baseVert)) return;
  if (g.origDrawInstImm) g.origDrawInstImm(ctx, indexCountPerInst, instCount, startIndex, baseVert, startInst);
 }
 
@@ -672,6 +741,7 @@ void STDMETHODCALLTYPE DrawIndexedInstDefDetour(ID3D11DeviceContext* ctx, UINT i
   if (fn) RenderCustomLiquid(ctx, fn);
   return;
  }
+ if (ShouldSkipDraw(ctx, indexCountPerInst, startIndex, baseVert)) return;
  if (g.origDrawInstDef) g.origDrawInstDef(ctx, indexCountPerInst, instCount, startIndex, baseVert, startInst);
 }
 
@@ -762,6 +832,7 @@ bool Initialize(const BE_ThirdPartyHostV1* host, const char* moduleId) {
 
 void Shutdown() {
  g.active.store(false, std::memory_order_release);
+ ClearDrawSkipRules();
  ClearMarker();
  ClearFrame();
  if (g.host && g.host->hooks && g.host->hooks->disable) {
@@ -868,6 +939,37 @@ bool VerifyCompileShaders(std::string& outError) {
  if (vs) vs->Release();
  if (ps) ps->Release();
  return true;
+}
+
+void SetDrawSkipRules(const std::vector<DrawSkipRule>& rules) {
+ {
+  std::lock_guard lock(g.drawSkipMutex);
+  g.drawSkipRules = rules;
+ }
+ g.drawSkippedCount.store(0, std::memory_order_relaxed);
+ g.drawNearMissCount.store(0, std::memory_order_relaxed);
+ g.drawLastIdxCount.store(0, std::memory_order_relaxed);
+ g.drawLastStartIdx.store(0, std::memory_order_relaxed);
+ g.drawLastBaseVert.store(0, std::memory_order_relaxed);
+ g.drawLastIbWidth.store(0, std::memory_order_relaxed);
+ g.drawSkipActive.store(!rules.empty(), std::memory_order_release);
+}
+
+void ClearDrawSkipRules() {
+ g.drawSkipActive.store(false, std::memory_order_release);
+ std::lock_guard lock(g.drawSkipMutex);
+ g.drawSkipRules.clear();
+}
+
+DrawSkipStats GetDrawSkipStats() {
+ DrawSkipStats st{};
+ st.skipped = g.drawSkippedCount.load(std::memory_order_relaxed);
+ st.nearMiss = g.drawNearMissCount.load(std::memory_order_relaxed);
+ st.lastIdxCount = g.drawLastIdxCount.load(std::memory_order_relaxed);
+ st.lastStartIdx = g.drawLastStartIdx.load(std::memory_order_relaxed);
+ st.lastBaseVert = g.drawLastBaseVert.load(std::memory_order_relaxed);
+ st.lastIbWidth = g.drawLastIbWidth.load(std::memory_order_relaxed);
+ return st;
 }
 
 } // namespace EaiLiquidD3D
